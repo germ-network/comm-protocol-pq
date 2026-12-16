@@ -1,0 +1,73 @@
+{
+  "lexicon": 1,
+  "id": "lexicon.placeholder.messaging.currentKey",
+  "description": "DRAFT. The account's current messaging identity key, and the chain of succession proofs that reaches it.",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "DRAFT. One record per protocol suite; the record key is the suite number in decimal. Signed by the identity key; its presence in the DID's repo is the binding.",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": [
+          "identity",
+          "succession",
+          "did",
+          "counter",
+          "sigV1"
+        ],
+        "properties": {
+          "identity": {
+            "type": "bytes",
+            "maxLength": 8192,
+            "description": "The current Identity, encoded as the protocol suite specifies."
+          },
+          "succession": {
+            "type": "array",
+            "maxLength": 64,
+            "description": "Hops from the genesis identity to the current one, oldest first. Empty for a genesis identity.",
+            "items": {
+              "type": "ref",
+              "ref": "#hop"
+            }
+          },
+          "did": {
+            "type": "string",
+            "format": "did",
+            "description": "The account this key speaks for; equal to the repo's DID."
+          },
+          "counter": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Increases with every write in this lineage, shared across suites. Readers refuse a lower value than they have seen."
+          },
+          "sigV1": {
+            "type": "bytes",
+            "maxLength": 8192,
+            "description": "Identity-key signature over the format versions present, the IdentityRef, the succession chain, did, counter, collection and record key."
+          }
+        }
+      }
+    },
+    "hop": {
+      "type": "object",
+      "description": "One succession: the predecessor identity and the proof that hands off from it.",
+      "required": [
+        "from",
+        "proof"
+      ],
+      "properties": {
+        "from": {
+          "type": "bytes",
+          "maxLength": 8192,
+          "description": "The predecessor Identity, encoded."
+        },
+        "proof": {
+          "type": "bytes",
+          "maxLength": 16384,
+          "description": "The SuccessionProof from `from` to the next identity, encoded."
+        }
+      }
+    }
+  }
+}

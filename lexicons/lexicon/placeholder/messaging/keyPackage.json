@@ -1,0 +1,53 @@
+{
+  "lexicon": 1,
+  "id": "lexicon.placeholder.messaging.keyPackage",
+  "description": "DRAFT. The account's last-resort MLS KeyPackage and the relay that receives its messages.",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "DRAFT. One record per protocol suite; the record key is the suite number in decimal. Signed by the identity key named in the currentKey record. Replaced on a schedule and on any device removal.",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "required": [
+          "keyPackage",
+          "objects",
+          "relay",
+          "counter",
+          "sigV1"
+        ],
+        "properties": {
+          "keyPackage": {
+            "type": "bytes",
+            "maxLength": 65536,
+            "description": "The SlimMLS KeyPackage, in the prejoin context."
+          },
+          "objects": {
+            "type": "array",
+            "maxLength": 32,
+            "description": "The large objects the KeyPackage references, inline, so a reader needs no other fetch.",
+            "items": {
+              "type": "bytes",
+              "maxLength": 65536
+            }
+          },
+          "relay": {
+            "type": "string",
+            "maxLength": 253,
+            "description": "Hostname of the account's messaging relay, which serves the relay's REST interface. Plays the part the DID document's service entry plays for a PDS."
+          },
+          "counter": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "Increases with every write in this lineage. Readers refuse a lower value than they have seen."
+          },
+          "sigV1": {
+            "type": "bytes",
+            "maxLength": 8192,
+            "description": "Identity-key signature over the format versions present, the IdentityRef, the KeyPackage reference, relay, counter, did, collection and record key."
+          }
+        }
+      }
+    }
+  }
+}

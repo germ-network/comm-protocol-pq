@@ -1,0 +1,16 @@
+{
+  "lexicon": 1,
+  "id": "lexicon.placeholder.messaging.authority",
+  "description": "PLACEHOLDER, not designed. Published by an authority account: the successions it endorses for the identities that name it as their authority.",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "PLACEHOLDER. Readers check it at a succession: while it is missing they wait, and one that disagrees with the key record is contested. Fields, record key (likely one per endorsed account) and how a change of authority is endorsed are open.",
+      "key": "any",
+      "record": {
+        "type": "object",
+        "properties": {}
+      }
+    }
+  }
+}

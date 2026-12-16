@@ -1,0 +1,29 @@
+{
+  "lexicon": 1,
+  "id": "lexicon.placeholder.messaging.bsky",
+  "description": "DRAFT. Who may start a conversation, judged against the account's Bluesky social graph (app.bsky.graph).",
+  "defs": {
+    "main": {
+      "type": "record",
+      "description": "DRAFT. Unsigned by the identity key; it rests on the repo signature only. No record admits only link holders.",
+      "key": "literal:self",
+      "record": {
+        "type": "object",
+        "required": [
+          "policy"
+        ],
+        "properties": {
+          "policy": {
+            "type": "string",
+            "knownValues": [
+              "closed",
+              "follows",
+              "open"
+            ],
+            "description": "closed: link holders only. follows: also accounts this account follows. open: anyone. A reader treats an unknown value as closed."
+          }
+        }
+      }
+    }
+  }
+}
