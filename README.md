@@ -43,6 +43,7 @@ Here is how we structure this architecture to control complexity:
 
 - [Identity and agents](docs/01-identity-and-agents.md)
   - [atproto as identity](docs/01a-atproto-identity.md)
+    - [Key change authority](docs/01a1-atproto-authority.md)
 
 ## Threat model
 

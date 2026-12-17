@@ -18,11 +18,11 @@ We have several functional needs that reside in different records
 ### Current Key
 
 `lexicon.placeholder.messaging.currentKey`
-The decentralized key directory requires the PDS to publish a record that asserts the DiD's current messaging key. The identity key object already
-asserts the predecessor, if any.
+The decentralized key directory requires the PDS to publish a record that asserts the DiD's current messaging key. 
+The identity key record also asserts the predecessor, if any.
 
-On atproto, this also specifies an optional additional authority to tie-break
-device set changes, as explained in 01a1
+The identity object optionally names an authority that tie-breaks device set changes,
+as explained in [01a1](01a1-atproto-authority.md).
 
 ### Inbox Settings
 We want to be able to specify many different kinds of permission to contact.
@@ -30,11 +30,96 @@ These records sit under the root.
 
 E.g.
 `lexicon.placeholder.messaging.bsky` names a lexicon that specifies an open enum
-of close, follows, or open.
+of `closed`, `follows`, or `open`.
 
 ### Last Resort KeyPackage
-`lexicon.placeholder.messaging.bsky.keypackage`
+`lexicon.placeholder.messaging.keyPackage`
 Is a way for the current key to publish a last-resort keypackage.
-This record also designates the domain that transport messages should
+This record also designates the relay host that transport messages should
 be sent to for this user.
 
+## Key Monitors
+
+The PDS's ability to issue delegate keys, and possibly split view requesters
+of those keys, is a powerful capability - like CA's in web authentication.
+
+We mitigate this capability by never depending on keys fetched directly from
+the PDS.
+
+A key monitor is an independent service, that consumes the atproto Jetstream
+and maintains a view of the key directory over time. It cannot issue keys itself,
+so its role is limited to serving as the authority of the current snapshot
+of the distributed key directory. 
+
+Similarly, it can also hedge against Key Change Authority (KCA) split viewing by serving
+as the authority on KCA records.
+
+The key monitor is a natural place to add a transparency log.
+
+# Operational Discussion
+
+Unlike our sessions, which are intended to be a very self-contained
+distributed state machine for continuous group key agreement, the key directory,
+and supporting machinery like key monitors and key change authorities
+is a very dynamic architecture. How do we make sense of this as a user or
+application developer?
+
+* atproto is the final authority for who speaks for a DID
+  * did resolution (PLC or did:web) tells you which signing keys speak for the did,
+    and the repo in the PDS (+ relay machinery) say what records are currently 
+    published in the repo
+  * The messaging keys that the DID delegates to do not trump the PDS publishing
+    a newer key for the DiD.
+    * This is a double-edged sword. It is a mechanism for hijack, but also for a
+      user to legitimately recover from a loss of state.
+    * A key that *used* to be a delegate of a DID is hypothetically interesting,
+      but the cryptographic strength of that binding degrades over time.
+      We aren't able to make use of this property today.
+  * Succession and authority are mechanisms by independent entities 
+    (the holder of the private key, and some account system) to endorse a key
+    rotation to be a continuous transfer of trust. The succession half implies
+    the successor has access to the same cryptographic state (e.g. agent keys).
+    * This has a practical impact on our use of sessions. Sessions themselves
+      can advance the identity they claim. A leaf in a session represents the DID so long as:
+      * the identity presented by the leaf in the current epoch matches the
+        current identity delegate of the DID
+      * The history of identities for that leaf is a subset of the lineage of the current identity delegate of the DID
+    * This lets us keep sessions alive as long as we're able to continue a lineage,
+      but if it's ever broken, we discard the sessions and mint new ones with the
+      current delegate.
+  * In session-backed conversations - because atproto is the final authority,
+    we automatically cycle to the newest identity the DID delegates to. We have further safeguards for this. 
+  * Groups (backed by a single MLS group) are not so easily recycled. You practically can't tear down a group every time someone reinstalls their app.
+    In MLS a new member who doesn't have access to previous cryptographic state
+    has to be added as a new leaf; they can't just replace a leaf. We can defer
+    to application policy if users who cross a trust boundary are automatically
+    re-added, or require e.g. admin approval.
+
+## Operational Goals
+* Facilitate continuous group key agreement (keep sessions alive as long as possible)
+* Authenticate the ends of conversations by the account they claim
+* Prevent and spotlight dishonest behavior
+
+Synced device sets and identity key rotation allows us to keep sessions active
+as long as users are able to recover some key state.
+
+The key monitor and future key transparency deter misbehavior by parties
+that can deviate from honest user actions.
+
+Any remaining discontinuous key changes surface to the user to map to their 
+external context about other parties, or as application or user choices in large
+groups.
+
+### Succession
+Supporting our operational ability to rotate public identities while
+maintaining an active CGKA session, we introduce the notion of succession.
+
+When a fixed account such as a DID publishes a new identity key, that
+transition is honored, but treated as continuous or discontinuous.
+
+A continuous transition implies that the underlying trust set remained the same.
+A transition from identity A to identity B is continuous if:
+  * the identities share a lineage
+  * identity B has incremented the depth by 1
+  * the record for identity B contains a hash of a valid succession proof by both keys
+  * if identity A named an authority, that authority has also published the hash of this succession from A to B

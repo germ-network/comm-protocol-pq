@@ -1,7 +1,7 @@
 {
   "lexicon": 1,
   "id": "lexicon.placeholder.messaging.currentKey",
-  "description": "DRAFT. The account's current messaging identity key, and the chain of succession proofs that reaches it.",
+  "description": "DRAFT. The account's current messaging identity key, and the most recent succession proofs that reach it.",
   "defs": {
     "main": {
       "type": "record",
@@ -25,7 +25,7 @@
           "succession": {
             "type": "array",
             "maxLength": 64,
-            "description": "Hops from the genesis identity to the current one, oldest first. Empty for a genesis identity.",
+            "description": "The most recent hops to the current identity, oldest first; how many to keep is the poster's choice. Empty for a genesis identity or when none are kept. A reader pinned before the oldest hop treats the change as not continuous.",
             "items": {
               "type": "ref",
               "ref": "#hop"

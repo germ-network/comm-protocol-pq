@@ -31,11 +31,11 @@ The identity is an immutable object that binds to
   * The initial claim type is atproto, whose subject is a did.
 * lineage: the `IdentityRef` of the root of the lineage chain (empty if this is the first)
 * depth: the ordering in an unbroken chain of succession
-* authority: to break ties among multiple devices, a did that must endorse a succession
+* authority: if present, to break ties among multiple devices, a did that must endorse a succession
 
 ```
 Identity    = { suite, key: [alg, pk], claim: [claim_tag, subject],
-                lineage: IdentityRef | null, depth, authority }
+                lineage: IdentityRef | null, depth, authority : DID | null }
 IdentityRef = suite ‖ Hash("comm-protocol/identity/1", suite, claim_tag, subject, alg, pk,
                            lineage, depth, authority)
 ```

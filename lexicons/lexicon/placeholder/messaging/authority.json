@@ -1,15 +1,34 @@
 {
   "lexicon": 1,
   "id": "lexicon.placeholder.messaging.authority",
-  "description": "PLACEHOLDER, not designed. Published by an authority account: the successions it endorses for the identities that name it as their authority.",
+  "description": "DRAFT. Published by an authority account: the succession proofs it endorses for the identities that name it as their authority.",
   "defs": {
     "main": {
       "type": "record",
-      "description": "PLACEHOLDER. Readers check it at a succession: while it is missing they wait, and one that disagrees with the key record is contested. Fields, record key (likely one per endorsed account) and how a change of authority is endorsed are open.",
+      "description": "DRAFT. One record per account the authority serves; the record key is that account's DID. Every atproto DID fits the record-key syntax except a localhost did:web with a port, whose percent-encoded colon is not allowed; a test authority serves test DIDs without a port. Lists the hashes of the succession proofs the authority endorses for it; the proofs carry the PQ signatures, and this record relies on its repo's signature. An endorsed hop is continuous; an unendorsed one is not.",
       "key": "any",
       "record": {
         "type": "object",
-        "properties": {}
+        "required": [
+          "did",
+          "proofs"
+        ],
+        "properties": {
+          "did": {
+            "type": "string",
+            "format": "did",
+            "description": "The account whose successions this endorses; equal to the record key."
+          },
+          "proofs": {
+            "type": "array",
+            "maxLength": 64,
+            "description": "Hashes of the encoded SuccessionProofs endorsed, oldest first; how many to keep is the authority's choice.",
+            "items": {
+              "type": "bytes",
+              "maxLength": 64
+            }
+          }
+        }
       }
     }
   }

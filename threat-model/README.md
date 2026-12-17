@@ -69,6 +69,7 @@ Alice and Bob rely on [key monitors](https://mark-germ.leaflet.pub/3n2ky2uhwec2b
 | PDS | Can sign atproto content, including did documents and keys as the user |
 | User | Can post arbitrary content, e.g. keys they don't control |
 | Key Monitor | Can falsify its view of the atproto key directory |
+| Key Change Authority| Can endorse a removed device's succession, or withhold a legitimate endorsement | 
 
 Most of these parties can also split view; that is, serve different content
 to different requesters.
@@ -82,6 +83,21 @@ is alerted if the PDS issues keys the user didn't expect
 * The key monitor, like the did authority, can deny service or replay signed content, but cannot itself issue keys.
 
 A ledger or transparency log would help bolster security against did authority or key monitor misbehavior.
+
+### atproto and Key Change Authority
+
+The key change authority is an additional safeguard against continuing sessions
+with a compromised device.
+Ordinarily, if a user has devices A and B with shared secrets, other people
+have to reason about which of A or B are the rightful successor.
+
+With atproto, then A and B race to lock out the other from the atproto credential.
+As discussed in 01a, atproto is the final authority for who speaks for a DID,
+neither an identity key nor the KCA can supercede that.
+
+The KCA has the narrow role of endorsing that A is the rightful owner of the
+set that was previously A + B, locking out other users from, e.g. continuing
+existing CGKA sessions with B.
 
 ## Metadata
 
