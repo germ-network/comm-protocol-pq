@@ -121,8 +121,8 @@ A continuous transition implies that the underlying trust set remained the same.
 A transition from identity A to identity B is continuous if:
   * the identities share a lineage
   * identity B has incremented the depth by 1
-  * the record for identity B contains a hash of a valid succession proof by both keys
-  * if identity A named an authority, that authority has also published the hash of this succession from A to B
+  * the record for identity B contains a valid succession proof from A to B, signed by both keys
+  * if identity A named an authority, that authority has also published the hash of this proof
 
 ### Migrating from the shipping classical key directory
 
@@ -155,7 +155,7 @@ Given the DID `d` and its `com.germnetwork.declaration` record `R`:
 
   ```
   Identity = { suite: 0,
-               key: [0x0807, pk],   ; MLS SignatureScheme ed25519; pk: the 32 bytes after the type byte
+               key: [0x0807, pk],   ; TLS SignatureScheme ed25519; pk: the 32 bytes after the type byte
                claim: [atproto, d],
                lineage: null, depth: 0, authority: null }
   ```
@@ -165,7 +165,7 @@ Given the DID `d` and its `com.germnetwork.declaration` record `R`:
 * The first post-quantum identity has `lineage` = this `IdentityRef` and `depth` 1.
   Its hop is an ordinary `SuccessionProof` with `from` = this `IdentityRef`;
   `sig_from` is a pure Ed25519 signature (RFC 8032) over
-  `Hash("comm-protocol/succession/1", from, to)`, hashed with suite 0's SHA-256.
+  `utf8("comm-protocol/suite0-sign/1") || Hash("comm-protocol/succession/1", from, to)`, hashed with suite 0's SHA-256. The prefix separates it from the predecessor's own signatures with this key.
   A reader verifies it with the key from `R`.
 * A suite-0 identity has no successor other than this one, and is only constructed by derivation from the classical directory.
 

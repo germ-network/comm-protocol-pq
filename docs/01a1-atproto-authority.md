@@ -16,7 +16,8 @@ it endorses, per DID that it serves.
 
 A user can designate an authority in the `authority` field of each identity they create.
 It is fixed for that identity; changing it requires a succession. 
-This signals that any succession from this identity must be endorsed by the authority to be valid.
+This signals that any succession from this identity must be endorsed by the authority to be continuous. If we can't find an endorsement, the new identity still
+replaces the current key, but we treat the transition as discontinuous.
 
 ## The authority's records
 

@@ -9,7 +9,7 @@ To accomplish that this is a complementary set of protocols for
   * including a way to rotate that user-controlled signing key, in support of
     device set management.
 * Form E2EE, peer to peer sessions between those user-controlled identities.
-* Transport messages between those identites through the internet.
+* Transport messages between those identities through the Internet.
 
 ## Complexity and Layering
 
@@ -49,7 +49,7 @@ Here is how we structure this architecture to control complexity:
 
 ## Specification
 
-<!--- [Specification (skeleton)](spec/comm-protocol-pq.md)-->
+- [Specification (skeleton)](spec/comm-protocol-pq.md)
 
 ## Threat model
 
