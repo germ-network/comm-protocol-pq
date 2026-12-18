@@ -44,6 +44,8 @@ Here is how we structure this architecture to control complexity:
 - [Identity and agents](docs/01-identity-and-agents.md)
   - [atproto as identity](docs/01a-atproto-identity.md)
     - [Key change authority](docs/01a1-atproto-authority.md)
+- [Session schemes](docs/02-session-schemes.md)
+  - [Session messages: envelope and content](docs/02a-session-messages.md)
 
 ## Threat model
 
@@ -51,7 +53,7 @@ Here is how we structure this architecture to control complexity:
 
 ## Status
 
-Incomplete, drafting in preparation for RFP
+Incomplete, drafting in preparation for RFC
 
 ## Out of scope
 
