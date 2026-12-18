@@ -47,6 +47,10 @@ Here is how we structure this architecture to control complexity:
 - [Session schemes](docs/02-session-schemes.md)
   - [Session messages: envelope and content](docs/02a-session-messages.md)
 
+## Specification
+
+<!--- [Specification (skeleton)](spec/comm-protocol-pq.md)-->
+
 ## Threat model
 
 - [Threat model](threat-model/README.md)
@@ -60,3 +64,9 @@ Incomplete, drafting in preparation for RFC
 This protocol intentionally doesn't specify client or server implementations,
 though some patterns are suggested or implicit.
 It provides the interfaces for users to communicate with each other.
+
+## Authorship
+README's and prose such as docs are directly authored by humans. 
+LLM's may be used for formatting and generating pseudocode/schema. 
+
+Code and specs may be llm-generated.

@@ -123,3 +123,59 @@ A transition from identity A to identity B is continuous if:
   * identity B has incremented the depth by 1
   * the record for identity B contains a hash of a valid succession proof by both keys
   * if identity A named an authority, that authority has also published the hash of this succession from A to B
+
+### Migrating from the shipping classical key directory
+
+This protocol's [predecessor](https://github.com/germ-network/autonomous-comm-protocol)
+published an Ed25519 key in a monolithic record in `com.germnetwork.declaration`.
+
+During the transition period, clients will publish both classical
+keys to the classical key directory and PQ keys to the PQ directory.
+
+We use the succession mechanism to establish continuity between the
+classical and PQ key during the transition.
+
+We treat the classical key as an identity of suite 0. A suite-0 identity serves only
+as a lineage root and as the `from` of the one succession hop to the first
+post-quantum identity. Its key also keeps signing the classical directory's records
+while the transition lasts, and is used for nothing else in this protocol. The
+suite-0 identity outlives the transition as the root of its lineage.
+
+During this transition, the first post-quantum identity names the
+classical identity as its lineage root.
+
+#### Constructing the Suite 0 identity
+We derive the suite-0 identity from the declaration contents.
+
+Given the DID `d` and its `com.germnetwork.declaration` record `R`:
+
+* `R.currentKey` MUST be 33 bytes whose first byte is `0x03` (Ed25519, in the
+  predecessor's typed-key encoding). Otherwise, R does not contain a valid key.
+* The identity is:
+
+  ```
+  Identity = { suite: 0,
+               key: [0x0807, pk],   ; MLS SignatureScheme ed25519; pk: the 32 bytes after the type byte
+               claim: [atproto, d],
+               lineage: null, depth: 0, authority: null }
+  ```
+
+  and its `IdentityRef` is computed as in 01, with suite 0's hash, SHA-256.
+* Only the key in the latest revision of `R` counts.
+* The first post-quantum identity has `lineage` = this `IdentityRef` and `depth` 1.
+  Its hop is an ordinary `SuccessionProof` with `from` = this `IdentityRef`;
+  `sig_from` is a pure Ed25519 signature (RFC 8032) over
+  `Hash("comm-protocol/succession/1", from, to)`, hashed with suite 0's SHA-256.
+  A reader verifies it with the key from `R`.
+* A suite-0 identity has no successor other than this one, and is only constructed by derivation from the classical directory.
+
+Classical keys are only valid if
+* no PQ key has ever been published, or
+* the current PQ key's lineage starts from this classical key, with a valid succession.
+
+If a PQ key is published, we default to the PQ inbox policy
+and ignore the classical inbox setting.
+
+While shipped clients aren't aware of the PQ key directory, they
+do depend on a key monitor. The key monitor applies this policy to its view of the
+distributed key directory, so shipped clients never see a classical key it rejects.

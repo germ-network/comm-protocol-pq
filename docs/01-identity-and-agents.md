@@ -19,6 +19,11 @@ Every `Hash(label, ...)` in
 this doc is C2SP SequenceHash: the label as its customization string, then a fixed list
 of inputs, framed so input boundaries can't be confused.
 
+Suite 0 is the shipping classical suite: SHA-256, Ed25519 identity keys.
+  * A suite-0 identity is only ever derived from a classical key published in
+    `com.germnetwork.declaration` (see [01a](01a-atproto-identity.md)). It serves only as a
+    lineage root and as the `from` of one succession hop.
+
 Suite 1 uses SHA-256, ML-DSA-65 signing keys.
 
 This does not prescribe the MLS ciphersuite, which is negotiated

@@ -5,7 +5,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "DRAFT. Unsigned by the identity key; it rests on the repo signature only. No record admits only link holders.",
+      "description": "DRAFT. Unsigned by the identity key; it rests on the repo signature only. No record admits only link holders. An AppView may render a message button on the profile from this record alone: for open, to every viewer; for follows, to viewers this account follows; for closed, to none. The record names no app; which app the button opens is the viewer's.",
       "key": "literal:self",
       "record": {
         "type": "object",
