@@ -301,7 +301,9 @@ the design documents and are provisional.]
 - `key`: the identity's public key. `alg` MUST be in the suite's set.
 - `claim`: what the identity stands for. `claim_tag` MUST be in the suite's set. For the
   atproto claim (tag 1), `subject` is `utf8(DID)`, the DID as it appears in its DID
-  document's `id`. [Open: further canonicalisation of DID subjects, if any.]
+  document's `id`. DIDs are not canonicalised further: they are compared, sorted and
+  hashed bytewise as that `id` gives them. A reader rejects a DID document whose `id`
+  differs from the DID it resolved, even in case alone [ATPROTO].
 - `lineage`: the lineage id, or null for a genesis.
 - `depth`: 0 for a genesis, otherwise at least 1.
 - `authority`: the DID of the identity's key change authority (Section 6.3), or null.
@@ -438,8 +440,12 @@ identity (Section 11); an application MAY show that as pending. Whether a seat s
 the DID is the application's to decide and display. It never changes whether MLS accepts a commit or
 message (Section 8.4).
 
-[Open: how long a reader waits for an authority's endorsement before treating a hop as
-not continuous.]
+**Waiting for an endorsement.** An owner whose identity names an authority SHOULD publish
+the new key record only after the authority has published its endorsement (Section 6.3),
+so that an honest change appears unendorsed only for the lag between the two
+repositories. A reader that finds no endorsement MAY hold the hop's classification for a
+short wait of the application's choosing, to cover that lag, and then treats the hop as
+not continuous. While it holds, the pin stays on the earlier identity (Section 6.2).
 
 ## 6. The atproto Key Directory
 
@@ -546,9 +552,10 @@ The KeyPackage is a last-resort KeyPackage, used by every initiator until replac
   replacement, not expiry, bounds the KeyPackage's life.
 - The owner SHOULD replace it on a randomized schedule, and MUST replace it, with a fresh
   leaf key and a higher counter, on any device removal.
-- After replacing it, the owner keeps the old KeyPackage's private keys until every
-  mailbox a Welcome to it can reach has been drained, and MUST delete them once the
-  longest mailbox expiry that could deliver such a Welcome has passed (Section 10.6). A
+- After replacing it, the owner keeps the old KeyPackage's private keys until it has
+  drained every mailbox, starting at least one day after the replacement, and MUST delete
+  them once the absence horizon has passed since that day (Section 10.6). An initiator
+  reads the KeyPackage record at most one day before delivering a Welcome to it. A
   Welcome kept for inspection keeps what it needs to be joined.
 - It is published whatever the contact policy.
 
@@ -562,44 +569,11 @@ The KeyPackage is a last-resort KeyPackage, used by every initiator until replac
 
 Each social graph has its own collection and schema. A reader ignores graphs it doesn't
 know and treats an unknown `policy` value as `closed`. An initiator is admitted if any
-record admits it. With no contact-policy record, nobody is admitted by policy, and only
-link holders can make contact. These records rest on the repository signature only. They
+record admits it. With no contact-policy record, nobody is admitted by policy. These records rest on the repository signature only. They
 feed the recipient's accept decision and the relay's admission, never session validity,
 and the recipient enforces its own current policy.
 
-**Links.** A link is an out-of-band way in that bypasses contact policy. A user makes one
-and gives it to whomever they choose:
-
-```cddl
-Link = {
-  1 => text,          ; did
-  2 => IdentityRef,   ; lineage: the user's current identity when the link is made
-  3 => uint,          ; suite
-  4 => bstr,          ; grant: a Grant in deterministic CBOR (Section 10.1)
-  5 => bstr .size 32, ; permission: a random secret
-  * int => any
-}
-```
-
-- The holder delivers its Welcome to the link's `grant`, not through the recipient's
-  usual mailbox. The `permission` never goes to the mailbox service, which mints grants
-  and could forge one; a grant alone does not prove permission.
-- The initiator proves it holds the link with
-  `SequenceMAC(permission, "comm-protocol/link-permission/1", bundle_id, SlimKeyPackageRef, IdentityRef)`
-  over the link's suite hash, where `IdentityRef` is the initiator's. The MAC rides in the
-  Welcome's introduction (Section 8.6). A recipient MUST treat a Welcome with a
-  valid MAC for a live link as within policy, whatever its contact policy says.
-- An initiator that came through a link pins the link's lineage before reading any
-  record. For link holders, first contact does not rest on the classical binding.
-- A link expires with its grant; the recipient records the expiry and enforces it
-  itself. A link MAY carry a use limit, set when it is made. The user can revoke a link,
-  which drops its grant and forgets its permission. Each link has its own grant and
-  permission, so the recipient can tell which link a contact came through.
-
-A link is a bearer capability: whoever holds it gets past contact policy until it expires,
-is used up or is revoked.
-
-[Open: whether a member may pass on someone else's link.]
+[Open: links, an out-of-band way in that bypasses contact policy, are not yet designed.]
 
 #### 6.1.5. Writing the records
 
@@ -654,8 +628,10 @@ reads, a reader:
 These checks bind a record to the DID's repository, which is classical (Section 14.2).
 The identity-key signatures of Section 6.1 bind its content to the identity.
 
-[Open: how a reader cross-checks several monitors, and how it uses a monitor's freshness
-hints.]
+**Several monitors.** Records verify themselves, so a monitor can withhold a record or
+serve a stale one but cannot forge one. A reader that asks several monitors takes the
+valid record with the highest counter; it needs no vote. Freshness hints, where a monitor
+gives them, are at most a reason to ask another monitor.
 
 **Pins.** For each DID it reads, a reader keeps:
 
@@ -697,8 +673,10 @@ hints.]
      superseded set.
 7. Updates the pin to `C` with the counter, depth and version seen.
 
-[Open: whether the pin moves to `C` while an endorsement is held (Section 6.3), and what a
-session with the DID does until the hop is classified.]
+While a reader holds a hop's classification for an endorsement (Section 5.3), it does not
+move the pin to `C`. A seat presenting `C` or a later identity of the lineage is
+unresolvable meanwhile, and its messages are held (Sections 8.2 and 14.11); seats still
+presenting an identity the reader already accepts carry on.
 
 **Reading a KeyPackage record.** The reader verifies the record's signature under the
 pinned identity of the same suite, checks that `counter` is not lower than the pinned
@@ -747,13 +725,14 @@ reader:
 3. Checks that the record's `did` is `d`.
 4. Computes `ProofHash(P)` with the hash of `F`'s suite. The hop is endorsed if that hash
    is in `proofs`.
-5. Otherwise the hop is not endorsed. If the record is absent, the reader MAY hold its
-   classification for a time before treating the hop as not continuous.
+5. Otherwise the hop is not endorsed. The reader MAY hold its classification for a short
+   wait before treating the hop as not continuous (Section 5.3).
 
 One fetch per authority covers every hop whose `from` names it.
 
-[Open: whether a PDS checks the authority before accepting a key-record write. That is
-optional hardening and is not relied on here.]
+A PDS does not check the authority. It acts for the user, and an unendorsed key change is
+legitimate: it is a discontinuous change (Section 5.3). Continuity rests on the reader's
+own check (Section 6.2).
 
 **Changing authority.** An identity's authority is fixed, so changing it takes a
 succession to an identity that names the new authority. That hop, like any other, is
@@ -783,8 +762,10 @@ serves the proof with the record; its check does not replace the reader's. It th
 needs a source that carries signed commits and the blocks proving each record; an
 unsigned stream, such as Jetstream, gives it nothing to verify.
 
-[Open: the monitor's query interface, and how a client chooses and combines several
-monitors.]
+Which monitors a client uses is the application's choice; it SHOULD include at least one
+operated independently of the user's PDS. A monitor's query interface is outside this
+document: it serves records with their repository proofs, and how it does so belongs to a
+monitor specification. Combining monitors is in Section 6.2.
 
 ## 7. Migration from the Classical Directory
 
@@ -844,10 +825,28 @@ The suite-0 key signs the declaration while the transition lasts, and the one su
 hop, and nothing else in this protocol. The suite-0 identity outlives the transition as
 the root of its lineage.
 
-[Open: how the end of the transition is marked, and whether the declaration is then
-deleted.]
+**The end of the transition.** A designated key monitor is authoritative for the cutover.
+When it declares classical keys no longer valid, the transition has ended for every
+party: monitors reject every declaration (Section 7.4), relays stop accepting classical
+signatures (Section 10.3), and clients stop answering on the predecessor protocol. The
+designated monitor is named by the deployment, not by this document.
 
-[Open: carrying live predecessor-protocol relationships over to this protocol in band.]
+Relays and clients learn of the cutover through monitors they already consult: from then
+on the designated monitor rejects every declaration, so a classical key no longer
+resolves as valid.
+
+After the cutover, a client SHOULD delete its `com.germnetwork.declaration`, so that a
+client reading it directly, without a monitor, finds no classical key. The suite-0
+identity stays the root of its lineage: a reader already pinned past it never consults
+the declaration, and one still pinned to it after the hop has been trimmed sees a
+discontinuous change.
+
+**Carrying relationships over.** A relationship on the predecessor protocol moves to this
+one when either side delivers a Welcome to a mailbox grant it received over the
+predecessor protocol. That grant bypasses the DID mailbox and contact policy, as a
+standing grant would (Section 10.4). The new lineage is rooted at the declaration key the
+peer already holds, so the peer sees a continuous change (Section 7.2). If both sides
+start at once, the two sessions join the cohort's pool (Section 8.5).
 
 ### 7.4. Validity of Classical Keys
 
@@ -947,8 +946,8 @@ This protocol requires of the sending-groups specification:
 4. Leaf 0 of a seat's own sending group carries exactly the IdentityRef that the seat's
    KeyPackage leaf carried.
 5. Every group of a bundle lists the same protocol suites and required capabilities.
-6. Every commit reaches every seat until the address and mailbox expiry; past it the
-   bundle is dead.
+6. Every commit reaches every seat that fetches within the absence horizon
+   (Section 10.6); a seat absent longer may find the bundle dead.
 7. One owner commit per epoch, from honest devices.
 8. After a seat rotates because one of its devices was removed, no owner sends in its own
    group after receiving that rotation without first copying it.
@@ -1073,14 +1072,13 @@ belongs to this protocol, not to a session scheme; the scheme only carries it
 
 ```cddl
 Introduction = {
-  ? 1 => bstr,                  ; linkProof: the permission MAC of the link used (Section 6.1.4)
-  2 => { + uint => [+ bstr] },  ; grants: by member index, Grants for that member (Section 10.1)
+  ; 1 is reserved for links (Section 6.1.4)
+  2 => { + uint => Supply },    ; grants: by member index, Grants for that member (Section 10.1)
   3 => bstr .size 32,           ; standingGrant: the founder's standing grant key (Section 10.4)
   * int => any
 }
 ```
 
-- `linkProof` is present only when the initiator came through a link.
 - `grants` and `standingGrant` let each recipient reach the founder at once, before any
   other message. A recipient ignores entries for indexes other than its own.
 - A recipient reads the introduction while inspecting the Welcome, before any change of
@@ -1090,8 +1088,11 @@ An introduction carries no identities or succession hops. To keep the Welcome sm
 recipient resolves each seat's IdentityRef (Section 5.1) from that DID's key record in
 the key directory (Section 6.2).
 
-[Open: whether an introduction carries the cohort's first thread id or other app-layer
-data. Field numbers are provisional.]
+An introduction carries no thread id: a session starts in the cohort's default thread
+(Section 9.2).
+
+[Open: whether an introduction carries other app-layer data. Field numbers are
+provisional.]
 
 ## 9. Cohort Messages
 
@@ -1115,6 +1116,9 @@ put body
 - A sender MUST NOT send an envelope frame unless it carries user-initiated content. There
   are no acknowledgement-only frames and no timers. Puts that carry only chunks of a
   commit follow a user send and are allowed. MLS commits are outside this rule.
+- In a one-to-one session a commit never causes a send of its own: its chunks ride with a
+  user send, or follow one. Whether a seat in a sending group may commit without a user
+  send is left to the sending-groups specification.
 
 ### 9.2. Cohort Envelope
 
@@ -1123,8 +1127,9 @@ CohortEnvelope = {
   1 => uint .size 8             ; seq: this frame's number in the sender's stream, from 1
   ? 2 => { + uint => Ack }      ; acks: by member index
   ? 3 => bstr .cbor Content     ; content
-  ? 4 => bstr                   ; thread
-  ? 5 => { + uint => [+ bstr] } ; grants: by member index, Grants (Section 10.1)
+  ? 4 => bstr .size 16         ; thread: absent for the cohort's default thread
+  ? 5 => { + uint => Supply }   ; grants: by member index, Grants (Section 10.1)
+  ? 6 => bstr .size 32          ; standingGrant: the sender's replacement standing grant (Section 10.4)
   * int => any                        ; unknown keys, ignored
 }
 
@@ -1149,9 +1154,9 @@ each encoded `utf8(did)` and sorted bytewise. Every session of the cohort agrees
 without reading a roster. The sender has an index too.
 
 **Content.** Every frame a sender sends under this document carries `content`
-(Section 9.1). A receiver processes a frame without `content` for its `seq` and `acks`
-only. [Open: whether `content` becomes required in the schema, or which future frames
-may omit it.]
+(Section 9.1). `content` stays optional in the schema so that a later document may define
+frames without it. A receiver processes a frame without `content` for its `seq`, `acks`,
+`grants` and `standingGrant` only.
 
 **Grants.** `grants` tops up the supply of mailbox grants the other members use to reach
 the sender. It maps a member index to grants for that member alone, so members never
@@ -1160,11 +1165,14 @@ running low (Section 10.1). A receiver ignores an entry for any index other than
 Every member can read every member's entries, so a dishonest member could spend another's
 grants; grants only admit messages, so this is accepted.
 
-**Thread.** `thread` names a conversation among the cohort. It labels the frame and does
-not split the stream.
+**Standing grant.** `standingGrant` carries a replacement for the sender's standing grant
+in this cohort. The sender includes it in every frame it sends until every member's
+acknowledgement covers a frame that carried it (Section 10.4).
 
-[Open: the form and minting of thread ids, and whether a cohort of two has one implicit
-thread when `thread` is absent.]
+**Thread.** `thread` names a conversation among the cohort. It labels the frame and does
+not split the stream. Every cohort has one default thread, which frames name by omitting
+`thread`. Any other thread id is 16 random bytes, minted by the member who starts the
+thread; no coordination is needed.
 
 **Sending a frame.** A sender with lineage `L` in cohort `C`:
 
@@ -1353,6 +1361,7 @@ Attachment = {
   2 => bstr             ; ciphertextDigest: storage name and fetch check
   3 => bstr             ; plaintextDigest: content claim; the container's AAD
   4 => uint             ; plaintextLength: cap before fetching; segment geometry
+  5 => bstr .size 32    ; cek: the attachment's content-encryption key
   * int => any                        ; unknown keys, ignored
 }
 
@@ -1363,21 +1372,27 @@ AudioParams = {
 }
 ```
 
-- **Key.** The session scheme hands the application an attachment secret for each
-  message, derived from that message's encryption key and delivered with decrypt. The
-  attachment key is derived from that secret. No key bytes go on the wire, and a frame
+- **Key.** The sender generates a fresh random content-encryption key for each attachment
+  and carries it as `cek`, inside the encrypted frame (key transport). The key is not
+  derived from the session's secrets, so an attachment can be referenced again,
+  forwarded, or re-sent in a new epoch without being sealed or uploaded again. A frame
   carries at most one attachment.
-- **Sealing.** The blob is sealed under one fixed, key-committing profile in 64 KiB
-  segments, never named on the wire.
+- **Sealing.** The blob is sealed under SEAL's write-once random-access profile [RAAE]
+  [SEAL] in 65536-byte segments, keyed by `cek`. The profile is fixed by this document
+  and never named on the wire.
+- **Checking.** Every member who decrypts the frame knows `cek`, so any of them could seal
+  a different object under it. A receiver therefore checks each segment against the
+  commitment in `sealHeader`, which the signed frame carries, never against anything
+  stored with the blob.
 - **Storage.** The sealed blob is stored in the recipient's mailbox under
   `ciphertextDigest`. A receiver refuses to fetch more than `plaintextLength` implies,
-  checks the fetched blob against `ciphertextDigest`, and keeps the attachment key with
-  the transcript entry until the blob is fetched.
-- **Re-sending.** A new frame means a new key, so an attachment on a new frame is sealed
-  and uploaded again. `plaintextDigest` is unchanged.
+  checks the fetched blob against `ciphertextDigest`, and keeps `cek` with the transcript
+  entry until the blob is fetched.
+- **Re-sending.** A re-sent frame carries the same `Attachment`. The sender keeps the
+  sealed blob until the frame is acknowledged, and uploads the same bytes again only if
+  the recipient's copy is gone; it never seals again.
 
-[Open: the derivation and label of the attachment secret and key, the sealing profile's
-construction, and the hash of its digests.]
+[Open: the hash of `ciphertextDigest` and `plaintextDigest`, if not the SEAL profile's.]
 
 ## 10. Transport and Addressing
 
@@ -1415,8 +1430,13 @@ Grant = {
   delivery.
 - A grant lets its holder deliver, never fetch. Fetching needs the issuer's own
   credential at its relay.
-- `expiry` is fixed when the grant is minted and never changes. The relay enforces it,
-  and a holder MUST NOT use a grant past it. Expiry never feeds session validity.
+- `expiry` is fixed when the grant is minted and never changes. An issuer sets it to the
+  first 00:00 UTC at least 30 days after minting; every issuer uses this lifetime, so
+  that an expiry says nothing about its issuer or holder. The relay accepts a delivery to
+  a grant up to its expiry. A holder MUST NOT start a delivery to a grant within one day
+  of its expiry. Expiry never feeds session validity and never limits retention
+  (Section 10.6). Grants can be short because the standing grant (Section 10.4) never
+  expires.
 - A grant SHOULD be used for one delivery. A holder discards a grant once used or
   expired.
 
@@ -1425,14 +1445,42 @@ Grants ride wherever a sender can attach data:
 - in a session's Introduction (Section 8.6), so a recipient can reply at once;
 - in the cohort envelope's `grants` field (Section 9.2), where a sender tops up each
   member's own supply when it runs low;
-- in a link (Section 6.1.4), outside any session.
 
-In `Introduction.grants` and `CohortEnvelope.grants`, each `bstr` entry is a `Grant` in
-deterministic CBOR. A receiver skips an entry it cannot decode and keeps the rest.
+`Introduction.grants` and `CohortEnvelope.grants` carry grants as a `Supply`, which groups
+them by host and then by expiry so that neither repeats:
 
-[Open: a compact wire form for a supply (for example a seed and a count); how a sender
-learns that a member's supply is running low; and a carrier for grants beside a commit,
-so that a member with no user content can still top up.]
+```cddl
+Supply = [+ [
+  text,                               ; host
+  [+ [uint, [+ bstr .size 32]]]       ; expiry, then the keys that share it
+]]
+```
+
+Each key, with the host and expiry it sits under, is one `Grant`. Keys stay independent,
+so the relay may mint them. A receiver skips a group it cannot decode and keeps the rest.
+
+**Supply.** No signal reports a member's supply. Each grant in a member's slice is that
+member's alone, so a delivery to it tells the issuer that the member has spent it. A
+grant counts toward a member's supply while it is unspent and more than half its
+lifetime remains. When an issuer sends a frame, it tops up any member whose
+supply is below half a target of its own choosing, to that target (8 is suggested). A
+delivery from a member through the standing grant means that member's slice is
+exhausted, and the issuer tops it up at its next send. A holder uses a member's grants
+soonest-expiring first, and the standing grant when none is left. A grant whose delivery
+was lost stops counting when it expires; no other margin is needed.
+
+**Minting.** An issuer SHOULD mint grants in batches, ahead of need and at randomized
+times unrelated to any delivery, and draw top-ups from that pool, so that the relay
+cannot tie a registration to the delivery it answers. A pool small enough to refresh
+often keeps the grants it hands out well within their lifetime.
+
+**Relay change.** After naming a new relay, an issuer mints grants only there, keeps its
+old relay accepting until the last grant minted there has expired, and fetches from it
+until drained. A holder that receives a member's grants for a new host discards that
+member's grants for any other host.
+
+Grants ride only frames with user content; a commit needs no carrier of its own, since its
+chunks travel with such a frame (Section 9.1).
 
 ### 10.2. Starting a Session
 
@@ -1442,8 +1490,6 @@ A Welcome is delivered by one of two ways in:
   (Section 10.3);
 - a **standing grant**, for any later session among users who have exchanged messages
   before (Section 10.4).
-
-A holder of a link delivers its Welcome to the link's grant instead (Section 6.1.4).
 
 ### 10.3. DID Mailboxes
 
@@ -1457,9 +1503,9 @@ signature under the sender's current identity key, as the sender's key record na
 - The relay admits a delivery only if a contact-policy record of the recipient admits the
   sender. The recipient enforces its own current policy again on inspection.
 - A DID mailbox carries Welcomes only.
-
-[Open: whether a relay also accepts a delivery signed by the predecessor's classical key
-during the transition (Section 7.3).]
+- While the transition lasts (Section 7.3), the relay also serves senders on the
+  predecessor protocol, and accepts a delivery signed by a classical key that is valid
+  under Section 7.4. Once the transition has ended, it MUST NOT accept one.
 
 ### 10.4. Standing Grants
 
@@ -1472,8 +1518,13 @@ session without the DID mailbox.
   grants at a new relay before naming it.
 - Each member issues one standing grant per cohort and sends it in the Introduction
   (Section 8.6), as `standingGrant`.
-- The issuer replaces it at its own discretion, in a cohort message, and keeps the old
-  one registered until every member's acknowledgement covers the replacement, or the
+- An issuer SHOULD register standing grants in batches, ahead of need and at randomized
+  times, and take one from that pool when it starts or accepts a session. Registering
+  one just after a DID-mailbox delivery would let the relay tie the standing grant, and
+  every later delivery to it, to that sender.
+- The issuer replaces it at its own discretion, in the cohort envelope's `standingGrant`
+  (Section 9.2), repeated in every frame it sends until every member's acknowledgement
+  covers a frame that carried it. It keeps the old one registered until every member's acknowledgement covers the replacement, or the
   absence horizon (Section 10.6) passes. A succession of either party does not by itself
   call for a replacement: a standing grant lets its holder deliver, never fetch.
 - It is honoured across any succession of the holder, continuous or not. It authenticates
@@ -1483,23 +1534,29 @@ session without the DID mailbox.
   not.
 - It is the fallback when all of a sender's grants for a member have expired.
 
-[Open: the standing grant's place in the cohort envelope for a replacement.]
-
 ### 10.5. Large Objects
 
 Large objects (keys, credentials, signatures) travel inline in published records, or in
 the chunks of a delivery. With no delivery service to fill a carrier per recipient, a
 sender delivers one copy per recipient.
 
-### 10.6. Deletion and the Absence Horizon
+### 10.6. Retention and the Absence Horizon
 
-- A mailbox entry is deleted on the recipient's acknowledgement or on expiry, never by a
-  peer.
-- The **absence horizon** is one figure: grant expiry and mailbox retention are equal. A
-  member absent longer than that has lost commits, and comes back through a standing
-  grant or the DID mailbox, with a new session.
+The **absence horizon** is 90 days.
 
-[Open: the figure.]
+- The relay keeps each entry it accepts until the recipient acknowledges it, or until the
+  absence horizon has passed since the relay accepted it. Retention runs from acceptance,
+  not from any grant's expiry. A peer never deletes an entry.
+- Grant expiry limits when a delivery is accepted, not how long it is kept. A sender
+  whose grants for a member have all expired loses nothing: the standing grant remains
+  (Section 10.4).
+- A recipient that fetches at least once per absence horizon loses nothing its relay
+  accepted. One absent longer may have lost commits; it learns so from an epoch it cannot
+  reach, and comes back through a standing grant or the DID mailbox, with a new session.
+- The absence horizon also bounds, each from its holder's own event: how long a sender
+  keeps a commit for re-sending, how long a replaced standing grant stays registered
+  (Section 10.4), and how long a replaced KeyPackage's private keys are kept
+  (Section 6.1.3).
 
 ## 11. Rotation and Device Changes
 
@@ -1736,6 +1793,12 @@ A removed device keeps what it held until every context rotates and its access a
 is revoked. In a bundle, removal completes only as each group takes up the rotated leaf.
 In a 1:1 session, a member can rotate only in its turn.
 
+A removed device also keeps any credential it held for fetching from the user's relay,
+with which it can read the metadata of deliveries and drain entries before the user's
+other devices fetch them. A relay serving several devices of one user SHOULD give each
+device its own fetch credential, so that the owner can revoke a removed device's. Such a
+relay is not specified here.
+
 ### 14.10. Forward Secrecy and Post-Compromise Security
 
 Sessions take forward secrecy and post-compromise security from MLS, epoch by epoch. This
@@ -1755,14 +1818,11 @@ protocol limits both in these places:
 - **Device removal.** A removed device keeps what it held until each context rotates
   (Section 14.9).
 
-Two secrets have neither property by design. Each only admits messages to a mailbox and
-forges nothing:
-
-- grants and standing grants (Section 10). A removed device keeps those it holds, and
-  can still get messages admitted to their issuers' mailboxes until they expire or are
-  replaced. A Welcome it sends fails to seat its owner's current identity;
-- a link's permission, a bearer capability until the link expires, is used up or is
-  revoked (Section 6.1.4).
+Grants and standing grants (Section 10) have neither property by design. They only admit
+messages to a mailbox and forge nothing. A removed device keeps those it holds, and can
+still get messages admitted to their issuers' mailboxes until they expire, at most 30
+days after minting, or for a standing grant until replaced. A Welcome it sends fails to
+seat its owner's current identity.
 
 ### 14.11. Unresolvable References
 
@@ -1772,8 +1832,12 @@ whether the sender, a relay or a store, can therefore stall that message, and wh
 the session depends on it, for as long as the object stays missing. This is a denial of
 service, not a forgery.
 
-[Open: a bound on how long a member holds a message before giving up, and what it does
-then.]
+A member bounds the stall in two steps:
+
+1. After a wait of the application's choosing, it SHOULD start a repair, a new session
+   through the standing grant (Section 14.8), and keeps holding the message meanwhile.
+2. Once the absence horizon (Section 10.6) has passed since it received the message, it
+   discards whatever it still holds; nothing delivered is retained longer.
 
 ### 14.12. Downgrade
 
@@ -1796,12 +1860,18 @@ group's required capabilities (Section 8.4).
   when, the sender DID on DID-mailbox deliveries, and the size, time and network address
   of each delivery. It does not learn the sender of a grant delivery except by network
   address and timing. A standing grant is long-lived, so the relay can link the
-  deliveries made to it, and count a user's cohorts.
+  deliveries made to it, and count a user's cohorts. Every grant has the same lifetime,
+  so an expiry reveals nothing beyond when the grant was registered; batch minting
+  (Sections 10.1, 10.4) keeps registration times from revealing which delivery they
+  answer.
 - **Peers** see a user's IdentityRef in every context, which links contexts for them by
   design. Leaf keys and credentials differ per context. The published KeyPackage is shared
   by every initiator until replaced.
 - **Rotation.** Identity successions are visible to every peer and in the repository. The
   burst of rotations after a device removal is visible by timing.
+- **A member who reads but never writes** sends no grants. Its peers reach it through its
+  standing grant, or through the DID mailbox if it has never written at all, and the
+  relay learns more about those deliveries (see above).
 - **Acknowledgements** claim that a member received frames. They ride
   only frames with user content, so they reveal no presence on their own.
 - **Goal.** The protocol aims to reveal a user's network location, online status and
@@ -1828,6 +1898,8 @@ group's required capabilities (Section 8.4).
 - [SLIM] draft-robert-mls-slim-01.
 - [DMLS] draft-xue-distributed-mls-02.
 - [MIMI] draft-ietf-mimi-content-10.
+- [RAAE] draft-sullivan-cfrg-raae-04.
+- [SEAL] draft-sullivan-seal-concrete-01.
 - [ATPROTO] AT Protocol specifications (DIDs, repositories, lexicons, and
   `com.atproto.repo.applyWrites`), https://atproto.com/specs, as published on
   2026-12-18.
