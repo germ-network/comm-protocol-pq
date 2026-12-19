@@ -46,10 +46,11 @@ Here is how we structure this architecture to control complexity:
     - [Key change authority](docs/01a1-atproto-authority.md)
 - [Session schemes](docs/02-session-schemes.md)
   - [Session messages: envelope and content](docs/02a-session-messages.md)
+  - [Session transport and addressing](docs/02b-transport-and-addressing.md)
 
 ## Specification
 
-- [Specification (skeleton)](spec/comm-protocol-pq.md)
+- [Specification (draft)](spec/comm-protocol-pq.md)
 
 ## Threat model
 

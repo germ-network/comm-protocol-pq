@@ -430,10 +430,12 @@ which this document does not specify. Sessions here have fixed rosters, so a
 discontinuous change gets a new session.]
 
 **A seat speaks for a DID** so long as the identity its leaf presents in the current
-epoch is the reader's current identity for that DID, or, during a suite migration, the
-identity it proves to be that identity's predecessor across suites (Section 6.1.5), and
-every identity the seat has presented is in that identity's lineage. Whether a seat speaks for the DID is the
-application's to decide and display. It never changes whether MLS accepts a commit or
+epoch is the reader's current identity for that DID or a predecessor of it to which the
+change is continuous for the reader, including a predecessor in an older suite during a
+suite migration (Section 6.1.5), and every identity the seat has presented is in that
+identity's lineage. A seat presenting a predecessor has not yet taken up the current
+identity (Section 11); an application MAY show that as pending. Whether a seat speaks for
+the DID is the application's to decide and display. It never changes whether MLS accepts a commit or
 message (Section 8.4).
 
 [Open: how long a reader waits for an authority's endorsement before treating a hop as
@@ -1006,8 +1008,11 @@ There is exactly one signed credential per (identity, context, leaf key); re-sig
 would change the SlimMLS `CredentialRef`. The credential carries no time.
 
 [Open: the CredentialType values (from the MLS private-use range); the TLS framing of the
-CBOR inside `Credential`; where in a commit a new Identity is carried; what a `prejoin`
-topic names.]
+CBOR inside `Credential`; what a `prejoin` topic names.]
+
+A commit that presents a new identity does not carry it. Its key record is published
+first (Section 11), and members resolve the IdentityRef from it; a member that cannot yet
+resolve it holds the commit and fetches the record again.
 
 **Validity of a leaf.** Every member checks, deterministically:
 
@@ -1068,12 +1073,16 @@ belongs to this protocol, not to a session scheme; the scheme only carries it
 
 ```cddl
 Introduction = {
-  ? 1 => bstr,         ; linkProof: the permission MAC of the link used (Section 6.1.4)
+  ? 1 => bstr,                  ; linkProof: the permission MAC of the link used (Section 6.1.4)
+  2 => { + uint => [+ bstr] },  ; grants: by member index, the founder's grants for that member
+  3 => bstr .size 32,           ; standingGrant: the founder's standing grant key (Section 10)
   * int => any
 }
 ```
 
 - `linkProof` is present only when the initiator came through a link.
+- `grants` and `standingGrant` let each recipient reach the founder at once, before any
+  other message. A recipient ignores entries for indexes other than its own.
 - A recipient reads the introduction while inspecting the Welcome, before any change of
   state, and disposes of the Welcome if the introduction does not parse.
 
@@ -1115,6 +1124,7 @@ CohortEnvelope = {
   ? 2 => { + uint => Ack }      ; acks: by member index
   ? 3 => bstr .cbor Content     ; content
   ? 4 => bstr                   ; thread
+  ? 5 => { + uint => [+ bstr] } ; grants: by member index, mailbox grants (Section 10)
   * int => any                        ; unknown keys, ignored
 }
 
@@ -1142,6 +1152,13 @@ without reading a roster. The sender has an index too.
 (Section 9.1). A receiver processes a frame without `content` for its `seq` and `acks`
 only. [Open: whether `content` becomes required in the schema, or which future frames
 may omit it.]
+
+**Grants.** `grants` tops up the supply of mailbox grants the other members use to reach
+the sender. It maps a member index to grants for that member alone, so members never
+contend for one single-use address. A sender includes it when a member's supply is
+running low. Every member can read every member's entries, so a dishonest member could
+spend another's grants; grants only admit messages, so this is accepted. Grants only admit messages to a mailbox (Section 10); a receiver ignores an
+entry for any index other than its own.
 
 **Thread.** `thread` names a conversation among the cohort. It labels the frame and does
 not split the stream.
@@ -1364,6 +1381,8 @@ construction, and the hash of its digests.]
 
 ## 10. Transport and Addressing
 
+Rationale: [02b](../docs/02b-transport-and-addressing.md).
+
 *TBD.* This section must specify:
 
 - the relay named by the KeyPackage record's `relay`, its REST interface, and request
@@ -1373,8 +1392,11 @@ construction, and the hash of its digests.]
   and who may fetch;
 - the DID-pair mailbox for a Welcome before a session exists, the request mailbox, and
   admission by contact policy;
-- address sets carried in a LeafNode extension and rotated with the leaf;
-- standing grants, for a peer whose grants have all expired;
+- grants carried in the cohort envelope's `grants` field (Section 9.2), per member, topped up with any frame;
+- grants: a 32-byte key, a host and a fixed expiry, issued per member and topped up in messages (Section 9.2) and the Introduction (Section 8.6);
+- standing grants: a 32-byte key only, with no expiry. The host is the one the recipient's KeyPackage record names, so a relay change carries every standing grant with it. One per member per cohort, generated by that member and sent in the Introduction. Its issuer replaces it at its own discretion, in a cohort message, and retires the old one once every member's ack covers the replacement or the absence horizon passes; a succession does not trigger a replacement, since a grant lets its holder put, never fetch. Honoured across any succession of the holder. It is how a cohort starts a later session without the DID-pair mailbox, is not subject to contact policy, may carry a Welcome (whose replays the recipient's replay cache discards, Section 8), and is the fallback when a sender's grants have expired;
+- the DID-pair mailbox authenticated by the sender's identity key from its key record [Open: acceptance of the predecessor's classical key during the transition];
+- grants carried with a commit, so that a member with no user content can still top up [Open: the carrier];
 - large objects: carriers, a copy per recipient, fetch by hash;
 - deletion on acknowledgement or expiry, and the absence horizon;
 - what each relay role learns.
@@ -1384,6 +1406,12 @@ construction, and the hash of its digests.]
 *TBD.* This section must specify:
 
 - the rotation tiers: identity key, leaf signing key per context, HPKE keys per commit;
+- the pacing of an identity change, decided as follows. An owner MUST publish the new key
+  record before any commit that presents the new identity. It then takes up the new
+  identity in each session lazily, at its next commit there, except after a device
+  removal, when it MUST rotate every context promptly (Section 14.9). A commit never
+  carries the new Identity: members resolve it from the key record, and a member that
+  cannot yet resolve it holds the commit and fetches the record again;
 - randomized rotation floors for leaves, the published KeyPackage and the identity, so
   that routine and triggered rotations look alike;
 - device removal: every removal is an identity succession, every context rotates, and the
@@ -1470,8 +1498,8 @@ The ML-DSA context string is `comm-protocol/1`.
 
 ### 13.6. MLS Registrations
 
-One CredentialType per protocol suite for the LeafCredential, and LeafNode extension types
-for client properties and addresses, all taken from the MLS private-use ranges. [Open:
+One CredentialType per protocol suite for the LeafCredential, and a LeafNode extension type
+for client properties, taken from the MLS private-use range. [Open:
 the values.]
 
 ## 14. Security Considerations
@@ -1630,8 +1658,9 @@ protocol limits both in these places:
 Two secrets have neither property by design. Each only admits messages to a mailbox and
 forges nothing:
 
-- the standing-grant secret, fixed for a session's life (Section 10). A removed device
-  keeps it until a new session replaces it;
+- grants and standing grants (Section 10). A removed device keeps those it holds, and
+  can still get messages admitted to their issuers' mailboxes until they expire or are
+  replaced. A Welcome it sends fails to seat its owner's current identity;
 - a link's permission, a bearer capability until the link expires, is used up or is
   revoked (Section 6.1.4).
 

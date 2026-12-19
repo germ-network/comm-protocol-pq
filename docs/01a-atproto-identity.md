@@ -124,6 +124,9 @@ A transition from identity A to identity B is continuous if:
   * the record for identity B contains a valid succession proof from A to B, signed by both keys
   * if identity A named an authority, that authority has also published the hash of this proof
 
+When rotating identity keys, the user should first post their new identity key.
+Sessions then lazily update their own identities when they are able to.
+
 ### Migrating from the shipping classical key directory
 
 This protocol's [predecessor](https://github.com/germ-network/autonomous-comm-protocol)
