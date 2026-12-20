@@ -70,48 +70,55 @@ Core Deterministic Encoding Requirements. `‖` is byte-string concatenation. `u
 `utf8(s)` is the UTF-8 encoding of a string. `ε` is the empty byte string.
 
 Identity:
-: An immutable object binding a protocol suite, a public signing key and a claim
-  (Section 5.1). It stands for a user-facing account; this document defines only the
-  atproto claim, whose subject is a DID.
-
-IdentityRef:
-: The compact reference to an Identity: its suite followed by a hash of its fields.
+: A user-facing account, which persists across changes of key. A DID is one kind of
+  identity; this document defines only the atproto claim, whose subject is a DID.
 
 Identity key:
-: The private key matching an Identity's public key, held only by the user's devices.
+: The signing key that currently speaks for an identity. An identity has one current
+  identity key at a time, and successions replace it. Its private key is held only by the
+  user's devices.
+
+IdentityDescriptor (descriptor):
+: An immutable object binding a protocol suite, a public identity key and a claim naming
+  the identity (Section 5.1).
+
+IdentityDescriptorRef:
+: The compact reference to an IdentityDescriptor: its suite followed by a hash of its
+  fields.
 
 Agent:
-: A signing key to which an identity delegates for one purpose. In MLS, an agent key is a
-  leaf signature key, bound to its identity by a LeafCredential (Section 8.4).
+: A signing key to which an identity delegates, through its identity key, for one
+  purpose. In MLS, an agent key is a leaf signature key, bound to the identity key by a
+  LeafCredential (Section 8.4).
 
 Context:
 : What an agent is for: one 1:1 session, one bundle of sending groups, or the published
   KeyPackage (`prejoin`).
 
 Lineage:
-: A chain of identities linked by successions. The **genesis** of a lineage has no
-  lineage reference and depth 0; its IdentityRef is the **lineage id**. Every other
-  identity in the lineage names the lineage id.
+: A chain of descriptors linked by successions. The **genesis** of a lineage has no
+  lineage reference and depth 0; its IdentityDescriptorRef is the **lineage id**. Every
+  other descriptor in the lineage names the lineage id.
 
 Depth:
-: An identity's position in its lineage: 0 for the genesis, one more per succession.
+: A descriptor's position in its lineage: 0 for the genesis, one more per succession.
 
 Succession:
-: A hand-off from one identity to the next in its lineage, proved by a SuccessionProof
+: A hand-off from one identity key to the next in its lineage, proved by a SuccessionProof
   signed by both keys (Section 5.2).
 
 Continuous change, discontinuous change:
-: A change of a DID's current identity is continuous when every hop from the identity a
-  reader last knew to the new one is a valid, endorsed succession (Section 5.3), and
+: A change of a DID's current identity key is continuous when every hop from the identity
+  key a reader last knew to the new one is a valid, endorsed succession (Section 5.3), and
   discontinuous otherwise. A continuous change implies that the trust set behind the key
   is unchanged.
 
 Key change authority (authority):
-: A DID optionally named in an Identity, whose repository endorses successions from that
-  identity (Section 6.3).
+: A DID optionally named in an IdentityDescriptor, whose repository endorses successions
+  from that descriptor (Section 6.3).
 
 Key directory:
-: The records in DIDs' atproto repositories that publish identities, KeyPackages,
+: The records in DIDs' atproto repositories that publish identity keys, KeyPackages,
   contact policy and endorsements (Section 6).
 
 Key monitor:
@@ -159,43 +166,44 @@ Write:
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│ Application layer: binding status, cohorts, cohort envelope,  │
-│ content, introductions, rotation policy                       │
+│ Application layer: binding status, cohorts, cohort envelope, │
+│ content, introductions, rotation policy                      │
 ├───────────────────────────────┬──────────────────────────────┤
-│ Session schemes: 1:1 MLS      │ Identity: Identity,           │
-│ group, sending groups         │ IdentityRef, succession,      │
-│                               │ LeafCredential, suites        │
+│ Session schemes: 1:1 MLS      │ Identity: IdentityDescriptor,│
+│ group, sending groups         │ IdentityDescriptorRef,       │
+│                               │ succession, LeafCredential,  │
+│                               │ suites                       │
 ├───────────────────────────────┴──────────────────────────────┤
-│ Transport: mailboxes on a relay; atproto publication          │
+│ Transport: mailboxes on a relay; atproto publication         │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-- **Identity** (Sections 4 and 5). A user holds one current Identity per DID, in a
-  lineage. Its key signs a LeafCredential for each leaf key, per context.
+- **Identity keys** (Sections 4 and 5). A user holds one current IdentityDescriptor per
+  DID, in a lineage. Its key signs a LeafCredential for each leaf key, per context.
 - **Key directory** (Sections 6 and 7). The user's repository publishes the current
-  Identity with its recent successions, a last-resort KeyPackage with the user's relay,
-  and contact policy. Readers read it through key monitors, keep a pin per DID, and
-  classify each change of identity as continuous or not.
-- **Sessions** (Section 8). MLS groups on a post-quantum ciphersuite. Whether a
-  credential is valid in a session depends only on hash-checked objects, signatures and
-  a lineage and depth rule, never on the key directory.
+  IdentityDescriptor with its recent successions, a last-resort KeyPackage with the user's
+  relay, and contact policy. Readers read it through key monitors, keep a pin per DID, and
+  classify each change of identity key as continuous or not.
+- **Sessions** (Section 8). MLS groups on a post-quantum ciphersuite. Whether a credential
+  is valid in a session depends only on hash-checked objects, signatures and a lineage and
+  depth rule, never on the key directory.
 - **Cohort messages** (Section 9). Each MLS application message carries a frame that is
-  numbered in the sender's stream for the cohort, acknowledges the other members'
-  streams, and holds one write of content.
+  numbered in the sender's stream for the cohort, acknowledges the other members' streams,
+  and holds one write of content.
 - **Transport** (Section 10). Opaque blobs put to mailboxes.
 
-The life of a pair: each user publishes its records. The initiator reads the
-recipient's records through its key monitors, founds a session from the recipient's
-KeyPackage and sends a Welcome to the recipient's relay. The recipient inspects it and
-accepts, and both send frames. When a user's identity changes, peers classify the change:
-a continuous change keeps the session, and a discontinuous one gets a new session while
-the application's conversation continues.
+The life of a pair: each user publishes its records. The initiator reads the recipient's
+records through its key monitors, founds a session from the recipient's KeyPackage and
+sends a Welcome to the recipient's relay. The recipient inspects it and accepts, and both
+send frames. When a user's identity key changes, peers classify the change: a continuous
+change keeps the session, and a discontinuous one gets a new session while the
+application's conversation continues.
 
 ## 4. Protocol Suites
 
 A protocol suite is a `uint16`. It fixes:
 
-- the hash function `H` used for every IdentityRef, SequenceHash and SequenceMAC
+- the hash function `H` used for every IdentityDescriptorRef, SequenceHash and SequenceMAC
   [SEQUENCEHASH] this document defines under that suite;
 - the encoding: the CDDL of the suite's objects and the domain-separation labels. Within
   a suite these are frozen;
@@ -218,13 +226,13 @@ change of suite never goes to a lower number. Newer is not necessarily stronger.
 [Editor's note: `0x0905` for ML-DSA-65 is the value requested in the TLS ML-DSA draft and is
 provisional until registered.]
 
-**Suite 0** is the predecessor protocol's classical key, read as an Identity. A suite-0
-identity is only ever derived from the predecessor's directory (Section 7.1). It is always
-a genesis, with no authority, and is the `from` of hops to depth-1 identities of suite 1
-or later only, each linked by a SuccessionProof whose `sig_from` is an Ed25519 signature.
-Which of them is current is the key record's to decide.
-A client MUST NOT create a suite-0 Identity except by that derivation, MUST NOT publish
-one as a key record's `identity`, and MUST NOT accept one as a leaf's identity in a
+**Suite 0** is the predecessor protocol's classical key, read as an IdentityDescriptor. A
+suite-0 descriptor is only ever derived from the predecessor's directory (Section 7.1). It
+is always a genesis, with no authority, and is the `from` of hops to depth-1 descriptors
+of suite 1 or later only, each linked by a SuccessionProof whose `sig_from` is an Ed25519
+signature. Which of them is current is the key record's to decide. A client MUST NOT
+create a suite-0 IdentityDescriptor except by that derivation, MUST NOT publish one as a
+key record's `identityDescriptor`, and MUST NOT accept one as a leaf's descriptor in a
 session.
 
 ### 4.1. Hashing and Signing
@@ -241,13 +249,14 @@ where `H_s` is the hash of suite `s`. Labels have the form `comm-protocol/<name>
 Each label has one fixed list of inputs. There are no optional inputs, and changing the
 list requires a new label. Each input has exactly one byte form:
 
-- an object enters by its reference (IdentityRef, SlimKeyPackageRef, …), never nested;
+- an object enters by its reference (IdentityDescriptorRef, SlimKeyPackageRef, …), never
+  nested;
 - an integer at the fixed width stated for it, big-endian;
 - an absent value as `ε`;
 - an enumerated value as two inputs, its tag and then its value;
 - a string as `utf8(s)`;
-- a variable-length list as one input: a nested SequenceHash of its elements under its
-  own label.
+- a variable-length list as one input: a nested SequenceHash of its elements under its own
+  label.
 
 An identity-key signature under label `L` is:
 
@@ -255,7 +264,7 @@ An identity-key signature under label `L` is:
 Sign(sk, L; x_1, …, x_n) = SigAlg.Sign(sk, M),   M = Hash_s(L; x_1, …, x_n)
 ```
 
-with `s` the suite of the signing identity.
+with `s` the suite of the signing identity key.
 
 - For ML-DSA, `M` is the message to pure ML-DSA (not HashML-DSA) [FIPS204], signed with
   the context string `utf8("comm-protocol/1")`. This keeps these signatures apart from
@@ -272,16 +281,16 @@ with `s` the suite of the signing identity.
 MLS's own signatures (leaf nodes, KeyPackages, framed content) are unchanged and use
 `SignWithLabel` as [RFC9420] defines.
 
-## 5. Identities
+## 5. Identity Keys and Descriptors
 
-### 5.1. Identity and IdentityRef
+### 5.1. IdentityDescriptor and IdentityDescriptorRef
 
 ```cddl
-Identity = {
+IdentityDescriptor = {
   1 => suite                ; suite
   2 => TypedKey             ; key
   3 => Claim                ; claim
-  4 => IdentityRef / null   ; lineage: the lineage id; null for a genesis
+  4 => IdentityDescriptorRef / null   ; lineage: the lineage id; null for a genesis
   5 => uint .size 8         ; depth
   6 => did / null           ; authority
 }
@@ -289,69 +298,71 @@ Identity = {
 suite       = uint .size 2
 TypedKey    = [alg: uint .size 2, pk: bstr]          ; alg: TLS SignatureScheme code
 Claim       = [claim_tag: uint .size 2, subject: bstr]
-IdentityRef = bstr                                   ; u16(suite) ‖ digest
+IdentityDescriptorRef = bstr                                   ; u16(suite) ‖ digest
 did         = tstr
 ```
 
-[Editor's note: the integer map keys of Identity, SuccessionProof and LeafCredential,
-and the numeric values of claim tags and context tags, follow the order of the fields in
-the design documents and are provisional.]
+[Editor's note: the integer map keys of IdentityDescriptor, SuccessionProof and
+LeafCredential, and the numeric values of claim tags and context tags, follow the order of
+the fields in the design documents and are provisional.]
 
 - `suite`: the protocol suite (Section 4).
-- `key`: the identity's public key. `alg` MUST be in the suite's set.
-- `claim`: what the identity stands for. `claim_tag` MUST be in the suite's set. For the
+- `key`: the public identity key. `alg` MUST be in the suite's set.
+- `claim`: the identity the key stands for. `claim_tag` MUST be in the suite's set. For the
   atproto claim (tag 1), `subject` is `utf8(DID)`, the DID as it appears in its DID
   document's `id`. DIDs are not canonicalised further: they are compared, sorted and
   hashed bytewise as that `id` gives them. A reader rejects a DID document whose `id`
   differs from the DID it resolved, even in case alone [ATPROTO].
 - `lineage`: the lineage id, or null for a genesis.
 - `depth`: 0 for a genesis, otherwise at least 1.
-- `authority`: the DID of the identity's key change authority (Section 6.3), or null.
+- `authority`: the DID of the key change authority (Section 6.3), or null.
 
-The encoded Identity is its deterministic CBOR encoding. A decoder MUST reject an Identity,
-SuccessionProof (Section 5.2) or LeafCredential (Section 8.4) that is not in deterministic
-encoding, or that has keys other than those its schema defines (1 to 6 for an Identity,
-1 to 4 for the other two): a field outside the hashed or signed inputs would be
-unauthenticated, and new fields require a new suite. Hashes over these objects are
-computed over the bytes as carried.
+The encoded IdentityDescriptor is its deterministic CBOR encoding. A decoder MUST reject
+an IdentityDescriptor, SuccessionProof (Section 5.2) or LeafCredential (Section 8.4) that
+is not in deterministic encoding, or that has keys other than those its schema defines (1
+to 6 for an IdentityDescriptor, 1 to 4 for the other two): a field outside the hashed or
+signed inputs would be unauthenticated, and new fields require a new suite. Hashes over
+these objects are computed over the bytes as carried.
 
-The IdentityRef of an Identity `I` of suite `s` is:
+The IdentityDescriptorRef of an IdentityDescriptor `I` of suite `s` is:
 
 ```
-IdentityRef(I) = u16(s) ‖ Hash_s("comm-protocol/identity/1";
+IdentityDescriptorRef(I) = u16(s) ‖ Hash_s("comm-protocol/identity-descriptor/1";
                                  u16(s), u16(claim_tag), subject,
                                  u16(alg), pk,
                                  lineage, u64(depth), authority)
 ```
 
-where `lineage` is the lineage id's IdentityRef bytes, or `ε` when null, and `authority`
-is `utf8(DID)`, or `ε` when null. The suite is outside the hash because it selects the
-hash, and is repeated inside so that the digest commits to it. Under suites 0 and 1 an
-IdentityRef is 34 bytes. Every signature takes an IdentityRef in this form.
+where `lineage` is the lineage id's IdentityDescriptorRef bytes, or `ε` when null, and
+`authority` is `utf8(DID)`, or `ε` when null. The suite is outside the hash because it
+selects the hash, and is repeated inside so that the digest commits to it. Under suites 0
+and 1 an IdentityDescriptorRef is 34 bytes. Every signature takes an IdentityDescriptorRef
+in this form.
 
 Mutable data (the handle, the profile) is excluded. Applications key long-lived data by
-lineage id and per-identity data by IdentityRef.
+lineage id and per-key data by IdentityDescriptorRef.
 
-An Identity is **well formed** when it decodes under this schema; its suite is one the
-reader supports; `alg` and `claim_tag` are in that suite's sets; `pk` has the length its
-algorithm fixes (1,952 bytes for ML-DSA-65 [FIPS204], 32 bytes for Ed25519); and either
-`lineage` is null and `depth` is 0, or `lineage` is non-null and `depth` is at least 1. A
-suite-0 Identity is well formed only if it has the form Section 7.1 derives: `alg`
-`0x0807`, a 32-byte `pk`, the atproto claim, null `lineage`, depth 0 and null
-`authority`. Checking this needs no declaration record.
+An IdentityDescriptor is **well formed** when it decodes under this schema; its suite is
+one the reader supports; `alg` and `claim_tag` are in that suite's sets; `pk` has the
+length its algorithm fixes (1,952 bytes for ML-DSA-65 [FIPS204], 32 bytes for Ed25519);
+and either `lineage` is null and `depth` is 0, or `lineage` is non-null and `depth` is at
+least 1. A suite-0 IdentityDescriptor is well formed only if it has the form Section 7.1
+derives: `alg` `0x0807`, a 32-byte `pk`, the atproto claim, null `lineage`, depth 0 and
+null `authority`. Checking this needs no declaration record.
 
-To **resolve** an IdentityRef `r`, a reader obtains a candidate Identity `I` (carried
-with `r`, cached, or fetched), checks that it is well formed and that
-`IdentityRef(I) = r`. A candidate that fails is discarded and `r` stays unresolved.
+To **resolve** an IdentityDescriptorRef `r`, a reader obtains a candidate
+IdentityDescriptor `I` (carried with `r`, cached, or fetched), checks that it is well
+formed and that `IdentityDescriptorRef(I) = r`. A candidate that fails is discarded and
+`r` stays unresolved.
 
 ### 5.2. Lineage and Succession
 
 ```cddl
 SuccessionProof = {
-  1 => IdentityRef   ; from
-  2 => IdentityRef   ; to
-  3 => bstr          ; sig_from: by the from identity's key
-  4 => bstr          ; sig_to: by the to identity's key
+  1 => IdentityDescriptorRef   ; from
+  2 => IdentityDescriptorRef   ; to
+  3 => bstr          ; sig_from: by the `from` identity key
+  4 => bstr          ; sig_to: by the `to` identity key
 }
 ```
 
@@ -360,10 +371,10 @@ sig_from = Sign(sk_from, "comm-protocol/succession/1"; from, to)
 sig_to   = Sign(sk_to,   "comm-protocol/succession/1"; from, to)
 ```
 
-Each signer hashes with its own identity's suite. `sig_from` authorizes the new identity;
-`sig_to` shows that the new key is held. A succession needs both signatures: an identity
-that has no `sig_from` from its predecessor is not a successor, and starts a new lineage
-at depth 0.
+Each signer hashes with its own identity key's suite. `sig_from` authorizes the new
+identity key; `sig_to` shows that the new key is held. A succession needs both signatures:
+an identity key that has no `sig_from` from its predecessor is not a successor, and starts
+a new lineage at depth 0.
 
 The **proof hash** of a SuccessionProof `P` is the raw digest:
 
@@ -372,22 +383,22 @@ ProofHash(P) = Hash_{s_from}("comm-protocol/succession-proof/1"; encoded P)
 ```
 
 where `encoded P` is the bytes of `P` as carried, which are its deterministic CBOR
-(Section 5.1), and `s_from` is the suite of the `from` identity.
+(Section 5.1), and `s_from` is the suite of the `from` identity key.
 
-**Verifying a succession.** Given a SuccessionProof `P` and Identity objects `F` and `T`,
-a reader:
+**Verifying a succession.** Given a SuccessionProof `P` and IdentityDescriptor objects `F`
+and `T`, a reader:
 
-1. Checks that `F` and `T` are well formed, that `IdentityRef(F) = P.from`, and that
-   `IdentityRef(T) = P.to`.
-2. Lets `lid(F)` be `IdentityRef(F)` if `F` is a genesis, and `F.lineage` otherwise, and
-   checks that `T.lineage = lid(F)`.
+1. Checks that `F` and `T` are well formed, that `IdentityDescriptorRef(F) = P.from`, and
+   that `IdentityDescriptorRef(T) = P.to`.
+2. Lets `lid(F)` be `IdentityDescriptorRef(F)` if `F` is a genesis, and `F.lineage`
+   otherwise, and checks that `T.lineage = lid(F)`.
 3. Checks that `T.depth = F.depth + 1`.
 4. Checks that `T.claim = F.claim`. Moving between claims is not succession.
 5. Checks that `T.suite ≥ F.suite`, and, if `F.suite` is 0, that `T.suite ≥ 1`.
 6. Verifies `sig_from` under `F.key` and `sig_to` under `T.key`.
 
 If every step passes, the succession is **valid**. Several valid proofs can exist from
-one identity (a fork). Validity alone does not make a hop continuous (Section 5.3).
+one identity key (a fork). Validity alone does not make a hop continuous (Section 5.3).
 
 ### 5.3. Continuity
 
@@ -395,8 +406,8 @@ A **hop** is a valid succession from `F` to `T`. It is **endorsed** if `F.author
 null, or if the authority `F.authority` names has published `ProofHash(P)` for the DID
 (Section 6.3).
 
-A change from identity `A` to identity `B` of the same DID is **continuous** if and only
-if:
+A change from identity key `A` to identity key `B` of the same DID is **continuous** if
+and only if:
 
 - `A` and `B` have the same lineage id and `B.depth > A.depth`;
 - the key record for `B` carries every hop from `A` to `B` (Section 6.1.2); and
@@ -414,16 +425,16 @@ pin is older than the oldest hop in the record MAY fetch the hops between from a
 monitor (Section 6.4). Hops verify on their own, signed by both keys, so the monitor
 supplies bytes and is not trusted for them.
 
-The key directory always decides the current key. A reader's current identity for a DID
-is the identity in the DID's latest valid key record (Section 6.2), whether the change to
-it is continuous or not. Continuity decides what follows:
+The key directory always decides the current key. A reader's current identity key for a
+DID is the identity key in the DID's latest valid key record (Section 6.2), whether the
+change to it is continuous or not. Continuity decides what follows:
 
 | | Continuous | Discontinuous |
 |---|---|---|
 | Key-change notice | none needed | SHOULD be shown |
-| Sessions (1:1 and bundles) | continue, with their secrets | a new session is formed with the new identity; nothing from the old session reaches it |
+| Sessions (1:1 and bundles) | continue, with their secrets | a new session is formed with the new identity key; nothing from the old session reaches it |
 | The cohort's conversation | continues | continues in the application, with a notice |
-| That member's stream (Section 9.2) | continues | a new stream starts at 1, even if the new identity claims the same lineage |
+| That member's stream (Section 9.2) | continues | a new stream starts at 1, even if the new descriptor claims the same lineage |
 
 
 [Editor's note: `docs/01a` describes a group backed by one MLS group, where a
@@ -431,30 +442,30 @@ discontinuous member is re-added under application policy. That is a mutable gro
 which this document does not specify. Sessions here have fixed rosters, so a
 discontinuous change gets a new session.]
 
-**A seat speaks for a DID** so long as the identity its leaf presents in the current
-epoch is the reader's current identity for that DID or a predecessor of it to which the
+**A seat speaks for a DID** so long as the descriptor its leaf presents in the current
+epoch is the reader's current descriptor for that DID or a predecessor of it to which the
 change is continuous for the reader, including a predecessor in an older suite during a
-suite migration (Section 6.1.5), and every identity the seat has presented is in that
-identity's lineage. A seat presenting a predecessor has not yet taken up the current
-identity (Section 11); an application MAY show that as pending. Whether a seat speaks for
-the DID is the application's to decide and display. It never changes whether MLS accepts a commit or
-message (Section 8.4).
+suite migration (Section 6.1.5), and every descriptor the seat has presented is in that
+descriptor's lineage. A seat presenting a predecessor has not yet taken up the current
+descriptor (Section 11.2); an application MAY show that as pending. Whether a seat speaks
+for the DID is the application's to decide and display. It never changes whether MLS
+accepts a commit or message (Section 8.4).
 
-**Waiting for an endorsement.** An owner whose identity names an authority SHOULD publish
+**Waiting for an endorsement.** An owner whose descriptor names an authority SHOULD publish
 the new key record only after the authority has published its endorsement (Section 6.3),
 so that an honest change appears unendorsed only for the lag between the two
 repositories. A reader that finds no endorsement MAY hold the hop's classification for a
 short wait of the application's choosing, to cover that lag, and then treats the hop as
-not continuous. While it holds, the pin stays on the earlier identity (Section 6.2).
+not continuous. While it holds, the pin stays on the earlier descriptor (Section 6.2).
 
 ## 6. The atproto Key Directory
 
 Rationale: [01a](../docs/01a-atproto-identity.md),
 [01a1](../docs/01a1-atproto-authority.md).
 
-The binding of an identity to a DID is the presence of a valid key record in the DID's
+The binding of an identity key to a DID is the presence of a valid key record in the DID's
 repository. The binding is classical: it rests on the PDS, repository signatures and the
-DID method [ATPROTO]. The identity key's signature on the record shows that the identity
+DID method [ATPROTO]. The identity key's signature on the record shows that the identity key
 agrees to it.
 
 ### 6.1. Records
@@ -466,7 +477,7 @@ their suite fixes.
 
 | Collection | Record key | Holds | Signed by |
 |---|---|---|---|
-| `….messaging.currentKey` | the suite, in decimal with no leading zeros | the current Identity and its recent succession hops | the identity key |
+| `….messaging.currentKey` | the suite, in decimal with no leading zeros | the current IdentityDescriptor and its recent succession hops | the identity key |
 | `….messaging.keyPackage` | the suite, in decimal with no leading zeros | the last-resort KeyPackage and the relay host | the identity key |
 | `….messaging.bsky` | `self` | contact policy against the Bluesky graph | the repository only |
 | `….messaging.authority` | the served DID | proof hashes the authority endorses | the authority's repository only |
@@ -498,30 +509,30 @@ This document defines version 1.
 
 | Field | Type | Content |
 |---|---|---|
-| `identity` | bytes | the encoded current Identity |
-| `succession` | array of hop | the most recent hops to `identity`, oldest first; empty for a genesis or when none are kept |
+| `identityDescriptor` | bytes | the encoded current IdentityDescriptor |
+| `succession` | array of hop | the most recent hops to `identityDescriptor`, oldest first; empty for a genesis or when none are kept |
 | `did` | did | the repository's DID |
 | `counter` | integer | the key-record counter: increases with every key-record write in this lineage, shared across suites; at most 2^53 − 1 |
 | `sigV1` | bytes | the identity-key signature below |
 
-A hop is `{ from: bytes, proof: bytes }`: an encoded predecessor Identity, and the encoded
-SuccessionProof from it to the next identity (the next hop's `from`, or `identity` for
-the last hop).
+A hop is `{ from: bytes, proof: bytes }`: an encoded predecessor IdentityDescriptor, and
+the encoded SuccessionProof from it to the next descriptor (the next hop's `from`, or
+`identityDescriptor` for the last hop).
 
 ```
 sigV1 = Sign(sk, "comm-protocol/key-record/1";
-             versions_input, IdentityRef(identity), chain, utf8(did),
+             versions_input, IdentityDescriptorRef(identityDescriptor), chain, utf8(did),
              u64(counter), utf8(collection), utf8(rkey))
 
 chain = Hash_s("comm-protocol/succession-chain/1"; proof_1, …, proof_n)
 ```
 
 `proof_i` is the encoded SuccessionProof of hop `i`, as carried, `s` is the suite of
-`identity`, and `collection` and `rkey` are the record's own collection NSID and record
-key.
+`identityDescriptor`, and `collection` and `rkey` are the record's own collection NSID and
+record key.
 
 How many hops to keep is the writer's choice. Keeping hops lets readers that were offline
-link their pin to the current identity.
+link their pin to the current descriptor.
 
 #### 6.1.3. KeyPackage record
 
@@ -535,14 +546,14 @@ link their pin to the current identity.
 
 ```
 sigV1 = Sign(sk, "comm-protocol/key-package-record/1";
-             versions_input, IdentityRef, SlimKeyPackageRef, utf8(relay),
+             versions_input, IdentityDescriptorRef, SlimKeyPackageRef, utf8(relay),
              u64(counter), utf8(did), utf8(collection), utf8(rkey))
 ```
 
-`IdentityRef` is that of the key record's identity for the same suite. The record has no
-`did` field: `did` is the DID of the repository the record was read from. The large objects
-are covered through `SlimKeyPackageRef`, whose resolution checks them by hash. `relay` is
-signed with the KeyPackage because an initiator uses the two together.
+`IdentityDescriptorRef` is that of the key record's descriptor for the same suite. The
+record has no `did` field: `did` is the DID of the repository the record was read from.
+The large objects are covered through `SlimKeyPackageRef`, whose resolution checks them by
+hash. `relay` is signed with the KeyPackage because an initiator uses the two together.
 
 The KeyPackage is a last-resort KeyPackage, used by every initiator until replaced.
 
@@ -569,9 +580,10 @@ The KeyPackage is a last-resort KeyPackage, used by every initiator until replac
 
 Each social graph has its own collection and schema. A reader ignores graphs it doesn't
 know and treats an unknown `policy` value as `closed`. An initiator is admitted if any
-record admits it. With no contact-policy record, nobody is admitted by policy. These records rest on the repository signature only. They
-feed the recipient's accept decision and the relay's admission, never session validity,
-and the recipient enforces its own current policy.
+record admits it. With no contact-policy record, nobody is admitted by policy. These
+records rest on the repository signature only. They feed the recipient's accept decision
+and the relay's admission, never session validity, and the recipient enforces its own
+current policy.
 
 [Open: links, an out-of-band way in that bypasses contact policy, are not yet designed.]
 
@@ -587,19 +599,19 @@ and the recipient enforces its own current policy.
 4. Records that change together MUST be written in one atomic
    `com.atproto.repo.applyWrites` call [ATPROTO], so that no reader or monitor sees one
    without the other. This includes:
-   - a new identity (key record) and its KeyPackage record;
+   - a new identity key (key record) and its KeyPackage record;
    - during the transition, a fresh `com.germnetwork.declaration` and the key record of
      its post-quantum successor (Section 7.3).
 5. Only holders of the identity key can sign key and KeyPackage records. Holders
    serialize their writes.
 
 Key and KeyPackage records exist per suite, under the suite as record key. A suite
-migration is a succession: the new suite's identity is in the same lineage as the old
+migration is a succession: the new suite's descriptor is in the same lineage as the old
 suite's, at the next depth, and the new suite's key record carries the hop from the old
-suite's identity, as the first post-quantum identity carries the hop from suite 0
+suite's descriptor, as the first post-quantum descriptor carries the hop from suite 0
 (Section 7.2). During the migration both suites' records are published, written together,
 and the new suite's key record keeps that hop until the migration ends. A reader's current
-identity for the DID is the one in the newest suite it supports; for a reader that moves
+identity key for the DID is the one in the newest suite it supports; for a reader that moves
 to the new suite, the change is continuous through the hop. When the migration ends, the
 old-suite records are deleted and the succeeded key stops signing.
 
@@ -626,7 +638,7 @@ reads, a reader:
 5. Rejects the record if any step fails. It then behaves as if the record was unavailable.
 
 These checks bind a record to the DID's repository, which is classical (Section 14.2).
-The identity-key signatures of Section 6.1 bind its content to the identity.
+The identity-key signatures of Section 6.1 bind its content to the identity key.
 
 **Several monitors.** Records verify themselves, so a monitor can withhold a record or
 serve a stale one but cannot forge one. A reader that asks several monitors takes the
@@ -635,7 +647,7 @@ gives them, are at most a reason to ask another monitor.
 
 **Pins.** For each DID it reads, a reader keeps:
 
-- the current Identity, which includes its lineage id, depth and authority;
+- the current IdentityDescriptor, which includes its lineage id, depth and authority;
 - the highest key-record `counter`, KeyPackage-record `counter`, depth and format version
   (Section 6.1.1) seen in that lineage;
 - the highest protocol suite seen for the DID;
@@ -648,23 +660,23 @@ gives them, are at most a reason to ask another monitor.
    suite it supports. If that suite is lower than the pinned suite, the DID has no usable
    binding.
 2. Checks that the record key is that suite in decimal with no leading zeros and that
-   `did` is `d`, and decodes `identity` as a well-formed Identity `C` of that suite with
-   claim [1, `utf8(d)`].
+   `did` is `d`, and decodes `identityDescriptor` as a well-formed IdentityDescriptor `C`
+   of that suite with claim [1, `utf8(d)`].
 3. Verifies the signature Section 6.1.1 selects under `C`'s key.
 4. Checks that `counter` is not lower than the pinned key-record counter for the lineage,
    and the format version not lower than the pinned version. A record whose `counter`
    equals the pinned one MUST be byte-identical to the pinned record; otherwise it is
    rejected.
-5. Decodes every hop, and checks that each proof's `to` is the IdentityRef of the next
-   hop's `from`, or of `C` for the last hop.
+5. Decodes every hop, and checks that each proof's `to` is the IdentityDescriptorRef of
+   the next hop's `from`, or of `C` for the last hop.
 6. Compares `C` with the pin:
    - no pin: first contact (Section 14.2);
-   - the same IdentityRef: no change;
+   - the same IdentityDescriptorRef: no change;
    - same lineage, greater depth: a change, classified by Section 5.3. The reader finds
-     the pinned identity among the hops as the hop whose `IdentityRef(from)` is the pinned
-     IdentityRef; if none is, a hop is missing. Each hop from the pinned identity on is
-     verified by Section 5.2 and its endorsement checked by Section 6.3. Hops older than
-     the pin are not verified;
+     the pinned descriptor among the hops as the hop whose `IdentityDescriptorRef(from)`
+     is the pinned IdentityDescriptorRef; if none is, a hop is missing. Each hop from the
+     pinned descriptor on is verified by Section 5.2 and its endorsement checked by
+     Section 6.3. Hops older than the pin are not verified;
    - same lineage, equal or lower depth: a rollback. The reader rejects the record;
    - a different lineage that the reader has seen superseded for this DID: a replay. The
      reader MUST reject the record. A reader keeps the set of lineages it has seen
@@ -674,19 +686,19 @@ gives them, are at most a reason to ask another monitor.
 7. Updates the pin to `C` with the counter, depth and version seen.
 
 While a reader holds a hop's classification for an endorsement (Section 5.3), it does not
-move the pin to `C`. A seat presenting `C` or a later identity of the lineage is
+move the pin to `C`. A seat presenting `C` or a later descriptor of the lineage is
 unresolvable meanwhile, and its messages are held (Sections 8.2 and 14.11); seats still
-presenting an identity the reader already accepts carry on.
+presenting a descriptor the reader already accepts carry on.
 
 **Reading a KeyPackage record.** The reader verifies the record's signature under the
-pinned identity of the same suite, checks that `counter` is not lower than the pinned
+pinned descriptor of the same suite, checks that `counter` is not lower than the pinned
 KeyPackage counter (and, if equal, that the record is byte-identical to the pinned one)
-and that the format version is not lower than the pinned version, and
-checks that the KeyPackage's leaf credential names that identity's IdentityRef in the
+and that the format version is not lower than the pinned version, and checks that the
+KeyPackage's leaf credential names that descriptor's IdentityDescriptorRef in the
 `prejoin` context. It also checks that the KeyPackage is valid by [RFC9420] and [SLIM],
-that its ciphersuite is one of Section 8.3 and its capabilities cover what a session
-needs (Section 8.4), that every reference in it resolves from `objects`, and that `relay`
-is a syntactically valid hostname.
+that its ciphersuite is one of Section 8.3 and its capabilities cover what a session needs
+(Section 8.4), that every reference in it resolves from `objects`, and that `relay` is a
+syntactically valid hostname.
 
 **On failure.** A record that fails a check is treated as absent. A DID whose records are
 absent, invalid or unresolvable has no usable binding: the reader MUST NOT start a new
@@ -695,10 +707,10 @@ changes the validity of an existing session (Section 8.4).
 
 ### 6.3. Key Change Authority
 
-The authority is optional. An identity designates one in its `authority` field, which is
-fixed for that identity because it is inside the IdentityRef; changing authority takes a
-succession. The authority matters only at a succession from that identity. Nothing is
-checked against it before then.
+The authority is optional. A descriptor designates one in its `authority` field, which is
+fixed for that descriptor because it is inside the IdentityDescriptorRef; changing
+authority takes a succession. The authority matters only at a succession from that
+descriptor. Nothing is checked against it before then.
 
 The authority endorses a succession by publishing its proof hash. It cannot write as the
 user's DID, cannot sign a succession, and cannot replace the user's key record. Removing a
@@ -734,9 +746,9 @@ A PDS does not check the authority. It acts for the user, and an unendorsed key 
 legitimate: it is a discontinuous change (Section 5.3). Continuity rests on the reader's
 own check (Section 6.2).
 
-**Changing authority.** An identity's authority is fixed, so changing it takes a
-succession to an identity that names the new authority. That hop, like any other, is
-endorsed by the authority its `from` identity names: the old one. Neither the new
+**Changing authority.** A descriptor's authority is fixed, so changing it takes a
+succession to a descriptor that names the new authority. That hop, like any other, is
+endorsed by the authority its `from` descriptor names: the old one. Neither the new
 authority nor the proof alone endorses it. If the old authority does not endorse it, the
 change is discontinuous (Section 5.3).
 
@@ -773,37 +785,37 @@ The predecessor protocol [ACP] publishes an Ed25519 key in a monolithic record,
 `com.germnetwork.declaration`. This section links that key to a post-quantum lineage by
 one succession hop.
 
-### 7.1. Deriving the Suite-0 Identity
+### 7.1. Deriving the Suite-0 Descriptor
 
 Given a DID `d` and the latest revision of its `com.germnetwork.declaration` record `R`:
 
 1. `R.currentKey` MUST be 33 bytes whose first byte is `0x03` (Ed25519, in the
    predecessor's typed-key encoding). Otherwise `R` contains no valid key, and `d` has no
-   suite-0 identity.
+   suite-0 descriptor.
 2. Let `pk` be the 32 bytes after the type byte.
-3. The suite-0 identity is
+3. The suite-0 descriptor is
 
    ```
    { 1 => 0, 2 => [0x0807, pk], 3 => [1, utf8(d)], 4 => null, 5 => 0, 6 => null }
    ```
 
-   and its IdentityRef is computed by Section 5.1 with SHA-256.
+   and its IdentityDescriptorRef is computed by Section 5.1 with SHA-256.
 
 Only the key in the latest revision of `R` counts.
 
-### 7.2. The First Post-Quantum Identity
+### 7.2. The First Post-Quantum Descriptor
 
-The first post-quantum identity of a lineage rooted at a suite-0 identity `Z` has
-`lineage` = `IdentityRef(Z)` and `depth` = 1. Its hop is an ordinary SuccessionProof with
-`from` = `IdentityRef(Z)`. `sig_from` is a pure Ed25519 signature [RFC8032] over
-`utf8("comm-protocol/suite0-sign/1") ‖ Hash_0("comm-protocol/succession/1"; from, to)`
-(Section 4.1), verified with the `pk` of the hop's
-`from` identity `Z`. The declaration `R` is consulted only to judge whether the classical
-key is valid (Section 7.4). `Z` names no authority, so the hop is continuous on the proof
-alone. The hop is carried in the key record's `succession` list like any other. While the
-transition lasts (Section 7.3), the owner MUST keep it there, so that the classical key
-can be judged (Section 7.4) and a reader pinned to the classical key sees a continuous
-change. After the transition it ages out by trimming.
+The first post-quantum descriptor of a lineage rooted at a suite-0 descriptor `Z` has
+`lineage` = `IdentityDescriptorRef(Z)` and `depth` = 1. Its hop is an ordinary
+SuccessionProof with `from` = `IdentityDescriptorRef(Z)`. `sig_from` is a pure Ed25519
+signature [RFC8032] over `utf8("comm-protocol/suite0-sign/1") ‖
+Hash_0("comm-protocol/succession/1"; from, to)` (Section 4.1), verified with the `pk` of
+the hop's `from` descriptor `Z`. The declaration `R` is consulted only to judge whether
+the classical key is valid (Section 7.4). `Z` names no authority, so the hop is continuous
+on the proof alone. The hop is carried in the key record's `succession` list like any
+other. While the transition lasts (Section 7.3), the owner MUST keep it there, so that the
+classical key can be judged (Section 7.4) and a reader pinned to the classical key sees a
+continuous change. After the transition it ages out by trimming.
 
 ### 7.3. The Transition
 
@@ -813,7 +825,7 @@ client of this protocol:
 1. MUST keep a valid declaration published, and answer shipped clients on the
    predecessor protocol.
 2. When it starts a new lineage, MUST generate a fresh classical key, publish it in the
-   declaration as the lineage's suite-0 root, and publish the first post-quantum identity
+   declaration as the lineage's suite-0 root, and publish the first post-quantum descriptor
    with its hop, in one `applyWrites` (Section 6.1.5). A discontinuous change to a new
    lineage therefore rewrites both records.
 3. MUST NOT change the declaration's key on a succession within a lineage.
@@ -822,7 +834,7 @@ client of this protocol:
 5. SHOULD monitor its own declaration.
 
 The suite-0 key signs the declaration while the transition lasts, and the one succession
-hop, and nothing else in this protocol. The suite-0 identity outlives the transition as
+hop, and nothing else in this protocol. The suite-0 descriptor outlives the transition as
 the root of its lineage.
 
 **The end of the transition.** A designated key monitor is authoritative for the cutover.
@@ -837,7 +849,7 @@ resolves as valid.
 
 After the cutover, a client SHOULD delete its `com.germnetwork.declaration`, so that a
 client reading it directly, without a monitor, finds no classical key. The suite-0
-identity stays the root of its lineage: a reader already pinned past it never consults
+descriptor stays the root of its lineage: a reader already pinned past it never consults
 the declaration, and one still pinned to it after the hop has been trimmed sees a
 discontinuous change.
 
@@ -851,8 +863,8 @@ start at once, the two sessions join the cohort's pool (Section 8.5).
 ### 7.4. Validity of Classical Keys
 
 A classical key is valid only if no post-quantum key has ever been published for the DID,
-or the current post-quantum identity's lineage id is that key's suite-0 IdentityRef and
-the hop from it is valid.
+or the current post-quantum descriptor's lineage id is that key's suite-0
+IdentityDescriptorRef and the hop from it is valid.
 
 A reader of this protocol:
 
@@ -865,9 +877,9 @@ A reader of this protocol:
 A key monitor applies this policy to its view, so that shipped clients reading through it
 never see a classical key it rejects. A monitor MUST reject a declaration:
 
-- whose key's suite-0 IdentityRef is not the lineage id of the DID's current post-quantum
-  identity, when one exists, or whose hop to depth 1 is missing from the current key
-  record or invalid; or
+- whose key's suite-0 IdentityDescriptorRef is not the lineage id of the DID's current
+  post-quantum descriptor, when one exists, or whose hop to depth 1 is missing from the
+  current key record or invalid; or
 - once the transition has ended.
 
 The limits of this link are in Section 14.5.
@@ -880,7 +892,7 @@ A session is a primitive for continuous key agreement among a cohort. Its roster
 for its life; changing membership means a new session. Sessions use no delivery service
 to order commits. Members MUST reject external commits and MUST NOT publish a GroupInfo
 with an `external_pub` extension. A session's MLS groups carry the cohort in their state,
-and an application message in a session whose sender is currently the delegate identity
+and an application message in a session whose sender is currently the delegate identity key
 of its DID is a valid message of the cohort's conversation.
 
 This section states what this protocol requires of a session scheme: its credentials,
@@ -907,7 +919,7 @@ members take turns making commits with an UpdatePath.
 - The initiator uses the recipient's published last-resort KeyPackage. The recipient joins
   from the Welcome, and no KeyPackage is returned.
 - The responder's first commit moves its leaf from the `prejoin` credential to a `2p_mls`
-  credential with a fresh leaf key and the same identity.
+  credential with a fresh leaf key and the same identity key.
 - A member commits only in its turn, so it cannot rotate while the peer is silent; the
   remedy is a new session.
 
@@ -918,9 +930,9 @@ during inspection. Nothing else goes to the recipient before it
 accepts.
 
 [Open: how `group_id` commits to the roster; the turn rule and its recovery; the encoding
-of the header encryption and how the founder-supplied data is carried; the initiator's leaf context at
-creation, and whether the recipient's `prejoin` leaf may send application messages before
-its first commit. Deferred to the sending-groups specification.]
+of the header encryption and how the founder-supplied data is carried; the initiator's
+leaf context at creation, and whether the recipient's `prejoin` leaf may send application
+messages before its first commit. Deferred to the sending-groups specification.]
 
 ### 8.2. Sending Groups
 
@@ -932,36 +944,35 @@ commits in it.
 
 This protocol requires of the sending-groups specification:
 
-1. A seat identifier, `SeatId`: the TLS serialization of
-   `struct { uint16 claim_tag; opaque subject<V>; }` from the seat's Identity, where
-   `subject<V>` is a variable-length vector with the length header of [RFC9420]
-   Section 2.1.2. Every
-   valid successor credential yields the same `SeatId`, and the roster sorts by it.
+1. A seat identifier, `SeatId`: the TLS serialization of `struct { uint16 claim_tag;
+   opaque subject<V>; }` from the seat's IdentityDescriptor, where `subject<V>` is a
+   variable-length vector with the length header of [RFC9420] Section 2.1.2. Every valid
+   successor credential yields the same `SeatId`, and the roster sorts by it.
 2. A context spanning the bundle, `bundle(bundle_id)`, where `bundle_id` is unique and
    commits to the roster.
 3. Credential checks (Section 8.4) run once, when the owner commits its own new leaf in
    its own sending group. A copy of that leaf into another group of the bundle inherits
-   the verdict; checks that depend on the destination group (credential type, one leaf
-   per user) still run there.
-4. Leaf 0 of a seat's own sending group carries exactly the IdentityRef that the seat's
-   KeyPackage leaf carried.
+   the verdict; checks that depend on the destination group (credential type, one leaf per
+   user) still run there.
+4. Leaf 0 of a seat's own sending group carries exactly the IdentityDescriptorRef that the
+   seat's KeyPackage leaf carried.
 5. Every group of a bundle lists the same protocol suites and required capabilities.
-6. Every commit reaches every seat that fetches within the absence horizon
-   (Section 10.6); a seat absent longer may find the bundle dead.
+6. Every commit reaches every seat that fetches within the absence horizon (Section 10.6);
+   a seat absent longer may find the bundle dead.
 7. One owner commit per epoch, from honest devices.
 8. After a seat rotates because one of its devices was removed, no owner sends in its own
    group after receiving that rotation without first copying it.
-9. A joiner can inspect a Welcome, including every seat's Identity, and discard it with no
-   state change.
+9. A joiner can inspect a Welcome, including every seat's IdentityDescriptor, and discard
+   it with no state change.
 10. Abandoned and coexisting bundles are tolerated.
 
-Before accepting a bundle, a joiner checks the Identity seated for each DID against its
-pin for that DID and against the DID's current identity (Section 5.3). A seat whose change
-from the pin is continuous is accepted. A seat whose change is discontinuous makes the
-bundle a new session with that DID's new identity, shown with a key-change notice; nothing
-from an earlier session reaches it. A seat whose identity is not the DID's current
-identity, or whose key record cannot be fetched or verified, is never accepted; the
-joiner holds the Welcome until it can resolve the seat.
+Before accepting a bundle, a joiner checks the IdentityDescriptor seated for each DID
+against its pin for that DID and against the DID's current descriptor (Section 5.3). A
+seat whose change from the pin is continuous is accepted. A seat whose change is
+discontinuous makes the bundle a new session with that DID's new identity key, shown with
+a key-change notice; nothing from an earlier session reaches it. A seat whose descriptor
+is not the DID's current descriptor, or whose key record cannot be fetched or verified, is
+never accepted; the joiner holds the Welcome until it can resolve the seat.
 
 [Open: leaf copying, PSK import, retention and the rest of the sending-group mechanics,
 deferred to the sending-groups specification.]
@@ -986,7 +997,7 @@ Each protocol suite has its own MLS CredentialType, carrying a LeafCredential:
 
 ```cddl
 LeafCredential = {
-  1 => IdentityRef      ; identity
+  1 => IdentityDescriptorRef      ; identityDescriptor
   2 => Context          ; context
   3 => uint .size 2     ; sig_alg: TLS SignatureScheme code of the leaf key
   4 => bstr             ; sig: identity-key signature
@@ -999,28 +1010,28 @@ Context = [1, bstr]     ; 2p_mls: group_id of a 1:1 session
 
 ```
 sig = Sign(sk, "comm-protocol/leaf-credential/1";
-           IdentityRef, u16(context_tag), context_value, u16(sig_alg),
+           IdentityDescriptorRef, u16(context_tag), context_value, u16(sig_alg),
            leaf_signature_key)
 ```
 
-There is exactly one signed credential per (identity, context, leaf key); re-signing
+There is exactly one signed credential per (identity key, context, leaf key); re-signing
 would change the SlimMLS `CredentialRef`. The credential carries no time.
 
 [Open: the CredentialType values (from the MLS private-use range); the TLS framing of the
 CBOR inside `Credential`; what a `prejoin` topic names.]
 
-A commit that presents a new identity does not carry it. Its key record is published
-first (Section 11), and members resolve the IdentityRef from it; a member that cannot yet
-resolve it holds the commit and fetches the record again.
+A commit that presents a new descriptor does not carry it. Its key record is published
+first (Section 11.2), and members resolve the IdentityDescriptorRef from it; a member that
+cannot yet resolve it holds the commit and fetches the record again.
 
 **Validity of a leaf.** Every member checks, deterministically:
 
-1. The leaf's credential type is one of the session's protocol credential types. These
-   are exactly the LeafCredential credential types listed in the group's
+1. The leaf's credential type is one of the session's protocol credential types. These are
+   exactly the LeafCredential credential types listed in the group's
    `required_capabilities` extension, which RFC 9420 makes every member support, so every
    member supports all of the session's suites.
-2. The IdentityRef resolves (Section 5.1), its suite matches the credential type, and its
-   key algorithm and claim tag are in the suite's sets.
+2. The IdentityDescriptorRef resolves (Section 5.1), its suite matches the credential
+   type, and its key algorithm and claim tag are in the suite's sets.
 3. `sig` verifies under the identity key.
 4. `sig_alg` and the signed leaf key are the leaf's.
 5. The context is this session's (`2p_mls` with its `group_id`, or `bundle` with its
@@ -1033,10 +1044,10 @@ resolve it holds the commit and fetches the record again.
 1. have the same `(claim_tag, subject)`;
 2. have the same context, or move once from `prejoin` to this session's context with a
    fresh leaf key. A kept leaf key keeps a byte-identical credential;
-3. if its IdentityRef differs, be in the same lineage at a strictly greater depth. An
-   equal or lower depth is a rollback, and a different lineage is invalid. A leaf may move
-   several depths at once. No SuccessionProof is carried or checked: continuity is the
-   key directory's question (Section 5.3);
+3. if its IdentityDescriptorRef differs, be in the same lineage at a strictly greater
+   depth. An equal or lower depth is a rollback, and a different lineage is invalid. A
+   leaf may move several depths at once. No SuccessionProof is carried or checked:
+   continuity is the key directory's question (Section 5.3);
 4. have a suite that is one of the session's suites.
 
 An unresolvable reference never makes a credential invalid; the member stalls and
@@ -1051,8 +1062,8 @@ recoveries each add one. They form a pool, handled in the manner of Sesame [SESA
 - Each member keeps every session it holds for the cohort, receives on any of them, and
   sends on its active one.
 - Any live session of the pool carries any of the cohort's threads.
-- A session that seats, for some DID, an identity that is neither the reader's current
-  identity for that DID nor a proven predecessor of it is not used to send.
+- A session that seats, for some DID, a descriptor that is neither the reader's current
+  descriptor for that DID nor a proven predecessor of it is not used to send.
 - Inactive sessions are kept for in-flight messages for a while, then dropped.
 
 **Converging on one active session.** When a member receives a message whose `seq`
@@ -1084,9 +1095,9 @@ Introduction = {
 - A recipient reads the introduction while inspecting the Welcome, before any change of
   state, and disposes of the Welcome if the introduction does not parse.
 
-An introduction carries no identities or succession hops. To keep the Welcome small, a
-recipient resolves each seat's IdentityRef (Section 5.1) from that DID's key record in
-the key directory (Section 6.2).
+An introduction carries no descriptors or succession hops. To keep the Welcome small, a
+recipient resolves each seat's IdentityDescriptorRef (Section 5.1) from that DID's key
+record in the key directory (Section 6.2).
 
 An introduction carries no thread id: a session starts in the cohort's default thread
 (Section 9.2).
@@ -1143,11 +1154,11 @@ Ack = {
 `seq` and `high` are at most 2^64 − 1.
 
 **Streams.** A sender has one stream per cohort and lineage. The stream's lineage is the
-lineage id of the sender's Identity in the MLS credential of the session carrying the
-frame, so it is not on the wire. A succession keeps the lineage, and so the stream, across
-every session of the pool. A new lineage starts a new stream at 1. A lineage continues
-only together with its sequence state: a client that restores the identity key without
-that state MUST start a new lineage.
+lineage id of the sender's IdentityDescriptor in the MLS credential of the session
+carrying the frame, so it is not on the wire. A succession keeps the lineage, and so the
+stream, across every session of the pool. A new lineage starts a new stream at 1. A
+lineage continues only together with its sequence state: a client that restores the
+identity key without that state MUST start a new lineage.
 
 **Member index.** A member's index is its zero-based position among the cohort's DIDs,
 each encoded `utf8(did)` and sorted bytewise. Every session of the cohort agrees on it
@@ -1294,10 +1305,10 @@ is the exact byte string of envelope key 3. The sender's DID and the salt keep i
 messages apart and stop anyone but the sender from constructing a collision; the cohort
 keeps a reference from resolving against a copy re-posted in another cohort.
 
-The hash is fixed by the content format, not by the sender's identity suite, so a
+The hash is fixed by the content format, not by the sender's identity-key suite, so a
 reference stays the same across a suite migration. The `u16` prefix names the hash, as an
-IdentityRef's does: `1` is SequenceHash over SHA-256 (`Hash_1`, Section 4), the only
-value for this content format.
+IdentityDescriptorRef's does: `1` is SequenceHash over SHA-256 (`Hash_1`, Section 4), the
+only value for this content format.
 
 | Type | Media | Body fields |
 |---|---|---|
@@ -1402,7 +1413,7 @@ Every session uses header encryption, so what travels is an opaque ciphertext. T
 section says how it reaches the recipient. A recipient's mailboxes live at a relay that
 stores and forwards ciphertexts. The relay is trusted for availability only: MLS gives
 integrity and confidentiality, and the relay takes no part in ordering, deduplication,
-identity or group state. It does not guarantee delivery; acknowledgements (Section 9.3)
+identity key or group state. It does not guarantee delivery; acknowledgements (Section 9.3)
 and re-sent commits (Section 8.2) make delivery reliable above it.
 
 The relay's wire interface (requests, payloads, challenges, responses) is defined by the
@@ -1514,19 +1525,20 @@ session without the DID mailbox.
 
 - It is only a 32-byte key, with no host and no expiry. The holder delivers to the relay
   the issuer's KeyPackage record names, then proceeds as with a grant. A change of relay
-  therefore carries every standing grant with it; the issuer registers its standing
-  grants at a new relay before naming it.
+  therefore carries every standing grant with it; the issuer registers its standing grants
+  at a new relay before naming it.
 - Each member issues one standing grant per cohort and sends it in the Introduction
   (Section 8.6), as `standingGrant`.
 - An issuer SHOULD register standing grants in batches, ahead of need and at randomized
-  times, and take one from that pool when it starts or accepts a session. Registering
-  one just after a DID-mailbox delivery would let the relay tie the standing grant, and
-  every later delivery to it, to that sender.
+  times, and take one from that pool when it starts or accepts a session. Registering one
+  just after a DID-mailbox delivery would let the relay tie the standing grant, and every
+  later delivery to it, to that sender.
 - The issuer replaces it at its own discretion, in the cohort envelope's `standingGrant`
   (Section 9.2), repeated in every frame it sends until every member's acknowledgement
-  covers a frame that carried it. It keeps the old one registered until every member's acknowledgement covers the replacement, or the
-  absence horizon (Section 10.6) passes. A succession of either party does not by itself
-  call for a replacement: a standing grant lets its holder deliver, never fetch.
+  covers a frame that carried it. It keeps the old one registered until every member's
+  acknowledgement covers the replacement, or the absence horizon (Section 10.6) passes. A
+  succession of either party does not by itself call for a replacement: a standing grant
+  lets its holder deliver, never fetch.
 - It is honoured across any succession of the holder, continuous or not. It authenticates
   nothing; whatever arrives through it is judged on its own.
 - A delivery to it is not subject to contact policy, and may carry a Welcome. The
@@ -1558,35 +1570,75 @@ The **absence horizon** is 90 days.
   (Section 10.4), and how long a replaced KeyPackage's private keys are kept
   (Section 6.1.3).
 
-## 11. Rotation and Device Changes
+## 11. Rotation
 
-*TBD.* This section must specify:
+Rationale: [01a](../docs/01a-atproto-identity.md), [02](../docs/02-session-schemes.md).
 
-- the rotation tiers: identity key, leaf signing key per context, HPKE keys per commit;
-- the pacing of an identity change, decided as follows. An owner MUST publish the new key
-  record before any commit that presents the new identity. It then takes up the new
-  identity in each session lazily, at its next commit there, except after a device
-  removal, when it MUST rotate every context promptly (Section 14.9). A commit never
-  carries the new Identity: members resolve it from the key record, and a member that
-  cannot yet resolve it holds the commit and fetches the record again;
-- randomized rotation floors for leaves, the published KeyPackage and the identity, so
-  that routine and triggered rotations look alike;
-- device removal: every removal is an identity succession, every context rotates, and the
-  published KeyPackage is replaced;
-- replacing or losing a device: moving state, succession, or a new lineage;
-- client properties (`version`, `is_app_clip`) in a LeafNode extension;
-- what v1 must accept from future multi-device peers: virtual-client leaves [VC] and their
-  components.
+This section says how a user rotates keys, not why. The protocol does not see the reason
+for a rotation; what the user's key state is made of, and which events call for a
+rotation, are the user's own.
+
+### 11.1. Tiers
+
+A user rotates at three tiers:
+
+- **Identity key.** A succession (Section 5.2) replaces the identity key and changes the
+  user's IdentityDescriptorRef in every context.
+- **Leaf.** Each context has its own leaf and signing key (Section 8.4). A leaf rotates
+  by a commit in that context, without changing the identity key.
+- **Encryption keys.** HPKE keys change with every commit, as MLS provides.
+
+The published KeyPackage (Section 6.1.3) is replaced on its own schedule.
+
+### 11.2. Taking Up a New Identity Key
+
+1. The owner MUST publish the new key record (Section 6.1.5) before any commit that
+   presents the new descriptor.
+2. It then takes up the new descriptor in each context lazily, at its next commit there
+   (Section 9.1).
+3. A commit never carries the new IdentityDescriptor. Members resolve it from the key record
+   (Section 8.4); a member that cannot yet resolve it holds the commit and fetches the
+   record again (Section 14.11).
+4. Until then, a seat presenting a predecessor to which the change is continuous still
+   speaks for the DID (Section 5.3), and an application MAY show it as pending.
+
+### 11.3. Triggered Rotation
+
+When the owner believes key state may be held by a party it no longer trusts, it rotates
+at once rather than lazily:
+
+1. It makes a succession, replaces the published KeyPackage (Section 6.1.3), and rotates
+   every context promptly, without waiting for its next user send where the session
+   scheme allows it.
+2. It revokes any relay credential that party held (Section 14.9).
+
+A triggered rotation completes only as each context takes up the new leaf (Section 14.9).
+
+### 11.4. Pacing
+
+An owner SHOULD rotate leaves, the published KeyPackage and the identity key on randomized
+schedules, with a floor on the interval for each, so that routine and triggered rotations
+look alike to peers and to the repository. The schedules are the owner's choice.
+
+### 11.5. What Peers See
+
+Peers see one leaf per user in each context and one identity key per user. A user's leaf MAY
+be backed by several components of its own, as a virtual client [VC]; a peer treats it as
+one leaf. Client properties (`version`, `is_app_clip`) ride in a LeafNode extension
+(Section 13.6), never in the descriptor.
+
+A user that cannot carry its key state forward starts a new lineage, which peers see as a
+discontinuous change (Section 5.3).
 
 ## 12. Extensibility
 
 - **Suites.** New identity-key algorithms, hashes, claim kinds or encodings require a new
   protocol suite with a higher number. During a migration a session lists both suites and
   leaves move by succession; a bundle can migrate only if it was created listing both.
-- **Hashed and signed objects.** Identity, SuccessionProof and LeafCredential are frozen
-  per suite; unknown keys make them invalid.
-- **Records.** Key and KeyPackage records grow by per-version signatures
-  (Section 6.1.1). Fields outside every known signature are not read.
+- **Hashed and signed objects.** IdentityDescriptor, SuccessionProof and LeafCredential
+  are frozen per suite; unknown keys make them invalid.
+- **Records.** Key and KeyPackage records grow by per-version signatures (Section 6.1.1).
+  Fields outside every known signature are not read.
 - **Application objects.** CohortEnvelope, Ack, Content, Body, Attachment and AudioParams
   ignore unknown keys. Content's negative-integer keys are for private use.
 - **Content types** get new codes; none is ever named by a media type string on the wire.
@@ -1632,15 +1684,15 @@ Values are `uint16`, assigned in increasing order.
 
 | Label | Inputs | Section |
 |---|---|---|
-| `comm-protocol/identity/1` | suite, claim tag, subject, alg, pk, lineage, depth, authority | 5.1 |
+| `comm-protocol/identity-descriptor/1` | suite, claim tag, subject, alg, pk, lineage, depth, authority | 5.1 |
 | `comm-protocol/succession/1` | from, to | 5.2 |
 | `comm-protocol/succession-proof/1` | encoded SuccessionProof | 5.2 |
 | `comm-protocol/versions/1` | format versions, each `u16` | 6.1.1 |
 | `comm-protocol/suite0-sign/1` | a raw prefix to the Ed25519 message, not a SequenceHash label | 4.1 |
-| `comm-protocol/key-record/1` | versions, IdentityRef, chain, did, counter, collection, rkey | 6.1.2 |
+| `comm-protocol/key-record/1` | versions, IdentityDescriptorRef, chain, did, counter, collection, rkey | 6.1.2 |
 | `comm-protocol/succession-chain/1` | proofs | 6.1.2 |
-| `comm-protocol/key-package-record/1` | versions, IdentityRef, SlimKeyPackageRef, relay, counter, did, collection, rkey | 6.1.3 |
-| `comm-protocol/leaf-credential/1` | IdentityRef, context tag, context value, sig_alg, leaf key | 8.4 |
+| `comm-protocol/key-package-record/1` | versions, IdentityDescriptorRef, SlimKeyPackageRef, relay, counter, did, collection, rkey | 6.1.3 |
+| `comm-protocol/leaf-credential/1` | IdentityDescriptorRef, context tag, context value, sig_alg, leaf key | 8.4 |
 | `comm-protocol/content-ref/1` | cohort DIDs, sender DID, salt, content | 9.4 |
 
 The ML-DSA context string is `comm-protocol/1`.
@@ -1668,30 +1720,30 @@ adversaries onto the mechanisms above.
 
 Whether MLS accepts a credential depends only on hash-checked objects, ML-DSA signatures
 and the lineage and depth rule. No clock, pin or directory state enters it, so every
-honest member computes the same answer, sessions don't fork over identity, and session
+honest member computes the same answer, sessions don't fork over identity keys, and session
 validity is post-quantum end to end. Everything mutable or classical is in the binding,
 which feeds the application's add, accept and display decisions only.
 
-Sessions don't check succession, so any identity with the right DID, lineage and depth
+Sessions don't check succession, so any descriptor with the right DID, lineage and depth
 passes the replacement rule. A removed device that still holds the identity key can
 therefore advance its seat in a session. Members learn of it only from the key directory,
 and the remedy is a new session.
 
-An Identity's `lineage` and `depth` are claims by its own key; only succession proofs tie
-it to the lineage. Outside a session, two identities that share a lineage id with no
-proofs between them prove nothing, which is why a discontinuous change starts a new stream
-(Section 5.3).
+An IdentityDescriptor's `lineage` and `depth` are claims by its own key; only succession
+proofs tie it to the lineage. Outside a session, two descriptors that share a lineage id
+with no proofs between them prove nothing, which is why a discontinuous change starts a
+new stream (Section 5.3).
 
 ### 14.2. The PDS and First Contact
 
 The PDS holds the atproto signing key and can publish any record as the user, including a
-new identity. atproto is the final authority for who speaks for a DID, so readers follow
+new identity key. atproto is the final authority for who speaks for a DID, so readers follow
 the latest key record. The protocol bounds this rather than preventing it:
 
 - under a pin, a forged key or KeyPackage record fails its identity-key signature, and a
   replayed one fails its counter;
-- a new identity substituted by the PDS is a discontinuous change: it is surfaced, gets a
-  new session, and receives no secrets from the old one;
+- a new identity key substituted by the PDS is a discontinuous change: it is surfaced,
+  gets a new session, and receives no secrets from the old one;
 - at first contact the reader has no pin, so whom it encrypts to rests on the classical
   binding. First-contact confidentiality is bounded by the PDS and the DID method;
 - key monitors make a substitution visible to the owner.
@@ -1711,9 +1763,9 @@ harvest-now-decrypt-later exposure. A later break of the classical signatures be
 lets an attacker substitute keys for contacts read after the break; traffic recorded
 before then stays under the sessions' post-quantum keys.
 
-**Handles** are outside the Identity (Section 5.1). A handle rests on DNS or a web host
-and can change at any time, so it names no key; a change or forgery of a handle changes
-no identity and no session.
+**Handles** are outside the IdentityDescriptor (Section 5.1). A handle rests on DNS or a
+web host and can change at any time, so it names no key; a change or forgery of a handle
+changes no identity key and no session.
 
 **Keys a user does not hold.** A user cannot publish someone else's identity key as its
 own. The key and KeyPackage records' `sigV1` is by the identity key and covers `did`, so
@@ -1724,10 +1776,11 @@ by that key (Section 5.2).
 
 A monitor can deny service, replay old content and split its view. It cannot forge an
 identity-key signature, and, because readers verify each record's repository proof
-(Section 6.2), it cannot serve a record the DID's repository never held. Readers pin counters, depth, version and suite, so a replayed
-record is refused by any reader that has seen a newer one. A reader with no pin depends
-on its monitors' honesty, and different monitors may hold different views. A transparency
-log would bound split views; this document does not define one.
+(Section 6.2), it cannot serve a record the DID's repository never held. Readers pin
+counters, depth, version and suite, so a replayed record is refused by any reader that has
+seen a newer one. A reader with no pin depends on its monitors' honesty, and different
+monitors may hold different views. A transparency log would bound split views; this
+document does not define one.
 
 ### 14.4. The Key Change Authority
 
@@ -1751,7 +1804,7 @@ system, and reasons to migrate:
 
 - An attacker able to forge Ed25519 signatures for a declaration key can make a
   succession from it. A reader that knew only the classical key would see a continuous
-  change to the attacker's post-quantum identity.
+  change to the attacker's post-quantum identity key.
 - The classical key can't rotate while a post-quantum lineage rooted at it lasts.
 - Classical keys have no time limit: a classical key stays valid for readers that have
   never seen a post-quantum record.
@@ -1759,12 +1812,12 @@ system, and reasons to migrate:
   monitor their own declarations and monitors reject stray ones (Section 7.4).
 - Suite 0 names no authority, so any holder of the classical key, such as a removed
   device or an old backup, can make a valid, endorsed hop from it to a post-quantum
-  identity of its own. If it can also write the repository, the change is continuous for
+  identity key of its own. If it can also write the repository, the change is continuous for
   every reader that knew only the classical key.
 
 ### 14.6. Cryptographic Strength
 
-Identity signatures are over SHA-256 SequenceHash digests, so they are bounded by about
+Identity-key signatures are over SHA-256 SequenceHash digests, so they are bounded by about
 128 bits of collision resistance, below ML-DSA-65's level and the MLS ciphersuite's.
 Accepted for suite 1; a later suite can use a larger hash. The KEM is ML-KEM-768 alone,
 not a hybrid, and signatures are ML-DSA alone.
@@ -1822,7 +1875,7 @@ Grants and standing grants (Section 10) have neither property by design. They on
 messages to a mailbox and forge nothing. A removed device keeps those it holds, and can
 still get messages admitted to their issuers' mailboxes until they expire, at most 30
 days after minting, or for a standing grant until replaced. A Welcome it sends fails to
-seat its owner's current identity.
+seat its owner's current identity key.
 
 ### 14.11. Unresolvable References
 
@@ -1859,21 +1912,20 @@ group's required capabilities (Section 8.4).
 - **The relay** learns the DID it serves, the grants and standing grants registered and
   when, the sender DID on DID-mailbox deliveries, and the size, time and network address
   of each delivery. It does not learn the sender of a grant delivery except by network
-  address and timing. A standing grant is long-lived, so the relay can link the
-  deliveries made to it, and count a user's cohorts. Every grant has the same lifetime,
-  so an expiry reveals nothing beyond when the grant was registered; batch minting
-  (Sections 10.1, 10.4) keeps registration times from revealing which delivery they
-  answer.
-- **Peers** see a user's IdentityRef in every context, which links contexts for them by
-  design. Leaf keys and credentials differ per context. The published KeyPackage is shared
-  by every initiator until replaced.
-- **Rotation.** Identity successions are visible to every peer and in the repository. The
-  burst of rotations after a device removal is visible by timing.
+  address and timing. A standing grant is long-lived, so the relay can link the deliveries
+  made to it, and count a user's cohorts. Every grant has the same lifetime, so an expiry
+  reveals nothing beyond when the grant was registered; batch minting (Sections 10.1,
+  10.4) keeps registration times from revealing which delivery they answer.
+- **Peers** see a user's IdentityDescriptorRef in every context, which links contexts for
+  them by design. Leaf keys and credentials differ per context. The published KeyPackage
+  is shared by every initiator until replaced.
+- **Rotation.** Successions of identity keys are visible to every peer and in the
+  repository. The burst of rotations after a device removal is visible by timing.
 - **A member who reads but never writes** sends no grants. Its peers reach it through its
-  standing grant, or through the DID mailbox if it has never written at all, and the
-  relay learns more about those deliveries (see above).
-- **Acknowledgements** claim that a member received frames. They ride
-  only frames with user content, so they reveal no presence on their own.
+  standing grant, or through the DID mailbox if it has never written at all, and the relay
+  learns more about those deliveries (see above).
+- **Acknowledgements** claim that a member received frames. They ride only frames with
+  user content, so they reveal no presence on their own.
 - **Goal.** The protocol aims to reveal a user's network location, online status and
   device set to peers no further than the application chooses to share. The timing of
   rotations above is a known limit of that goal.
@@ -1923,8 +1975,8 @@ NSIDs.]
 
 *TBD.* Vectors are needed for:
 
-- Identity encoding and IdentityRef: a genesis, a successor, with and without an
-  authority;
+- IdentityDescriptor encoding and IdentityDescriptorRef: a genesis, a successor, with and
+  without an authority;
 - SuccessionProof encoding, the succession message, and the proof hash;
 - the suite-0 derivation from a declaration, and the suite-0 hop with an Ed25519
   `sig_from`;
