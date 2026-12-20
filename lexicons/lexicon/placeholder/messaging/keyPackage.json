@@ -44,7 +44,7 @@
           "sigV1": {
             "type": "bytes",
             "maxLength": 8192,
-            "description": "Identity-key signature over the format versions present, the IdentityRef, the KeyPackage reference, relay, counter, did, collection and record key."
+            "description": "Identity-key signature over the format versions present, the IdentityDescriptorRef, the KeyPackage reference, relay, counter, did, collection and record key."
           }
         }
       }

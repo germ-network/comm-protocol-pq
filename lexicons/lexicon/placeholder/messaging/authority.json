@@ -1,7 +1,7 @@
 {
   "lexicon": 1,
   "id": "lexicon.placeholder.messaging.authority",
-  "description": "DRAFT. Published by an authority account: the succession proofs it endorses for the identities that name it as their authority.",
+  "description": "DRAFT. Published by an authority account: the succession proofs it endorses for the identity keys that name it as their authority.",
   "defs": {
     "main": {
       "type": "record",

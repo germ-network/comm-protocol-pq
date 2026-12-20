@@ -10,22 +10,22 @@
       "record": {
         "type": "object",
         "required": [
-          "identity",
+          "identityDescriptor",
           "succession",
           "did",
           "counter",
           "sigV1"
         ],
         "properties": {
-          "identity": {
+          "identityDescriptor": {
             "type": "bytes",
             "maxLength": 8192,
-            "description": "The current Identity, encoded as the protocol suite specifies."
+            "description": "The current IdentityDescriptor, encoded as the protocol suite specifies."
           },
           "succession": {
             "type": "array",
             "maxLength": 64,
-            "description": "The most recent hops to the current identity, oldest first; how many to keep is the poster's choice. Empty for a genesis identity or when none are kept. A reader pinned before the oldest hop treats the change as not continuous.",
+            "description": "The most recent hops to the current identity key, oldest first; how many to keep is the poster's choice. Empty for a genesis identity key or when none are kept. A reader pinned before the oldest hop treats the change as not continuous.",
             "items": {
               "type": "ref",
               "ref": "#hop"
@@ -44,14 +44,14 @@
           "sigV1": {
             "type": "bytes",
             "maxLength": 8192,
-            "description": "Identity-key signature over the format versions present, the IdentityRef, the succession chain, did, counter, collection and record key."
+            "description": "Identity-key signature over the format versions present, the IdentityDescriptorRef, the succession chain, did, counter, collection and record key."
           }
         }
       }
     },
     "hop": {
       "type": "object",
-      "description": "One succession: the predecessor identity and the proof that hands off from it.",
+      "description": "One succession: the predecessor identity key and the proof that hands off from it.",
       "required": [
         "from",
         "proof"
@@ -60,12 +60,12 @@
         "from": {
           "type": "bytes",
           "maxLength": 8192,
-          "description": "The predecessor Identity, encoded."
+          "description": "The predecessor IdentityDescriptor, encoded."
         },
         "proof": {
           "type": "bytes",
           "maxLength": 16384,
-          "description": "The SuccessionProof from `from` to the next identity, encoded."
+          "description": "The SuccessionProof from `from` to the next identity key, encoded."
         }
       }
     }

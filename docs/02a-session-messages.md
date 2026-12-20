@@ -9,7 +9,7 @@ we'll define a **cohort** as a fixed set of recipients, defined by a long-lived
 identity like an atproto DID.
 
 Our sessions all bake the cohort into the MLS group state. An application
-message in a session, where the sender is currently the delegate identity
+message in a session, where the sender is currently the delegate identity key
 for the DID, is a valid application message for the conversation.
 
 ## Layers of a message

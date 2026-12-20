@@ -21,7 +21,7 @@ We have several functional needs that reside in different records
 The decentralized key directory requires the PDS to publish a record that asserts the DiD's current messaging key. 
 The identity key record also asserts the predecessor, if any.
 
-The identity object optionally names an authority that tie-breaks device set changes,
+The IdentityDescriptor optionally names an authority that tie-breaks device set changes, 
 as explained in [01a1](01a1-atproto-authority.md).
 
 ### Inbox Settings
@@ -80,15 +80,15 @@ application developer?
     rotation to be a continuous transfer of trust. The succession half implies
     the successor has access to the same cryptographic state (e.g. agent keys).
     * This has a practical impact on our use of sessions. Sessions themselves
-      can advance the identity they claim. A leaf in a session represents the DID so long as:
-      * the identity presented by the leaf in the current epoch matches the
-        current identity delegate of the DID
-      * The history of identities for that leaf is a subset of the lineage of the current identity delegate of the DID
+      can advance the identity keys at each end. A leaf in a session represents the DID so long as: 
+      * the identity key presented by the leaf in the current epoch matches the
+        current identity key of the DID
+      * The history of identity keys for that leaf is a subset of the lineage of the current identity key of the DID 
     * This lets us keep sessions alive as long as we're able to continue a lineage,
       but if it's ever broken, we discard the sessions and mint new ones with the
       current delegate.
   * In session-backed conversations - because atproto is the final authority,
-    we automatically cycle to the newest identity the DID delegates to. We have further safeguards for this. 
+    we automatically cycle to the newest identity key the DID delegates to. We have further safeguards for this. 
   * Groups (backed by a single MLS group) are not so easily recycled. You practically can't tear down a group every time someone reinstalls their app.
     In MLS a new member who doesn't have access to previous cryptographic state
     has to be added as a new leaf; they can't just replace a leaf. We can defer
@@ -111,21 +111,21 @@ external context about other parties, or as application or user choices in large
 groups.
 
 ### Succession
-Supporting our operational ability to rotate public identities while
+Supporting our operational ability to rotate public identitity keys while 
 maintaining an active CGKA session, we introduce the notion of succession.
 
 When a fixed account such as a DID publishes a new identity key, that
 transition is honored, but treated as continuous or discontinuous.
 
 A continuous transition implies that the underlying trust set remained the same.
-A transition from identity A to identity B is continuous if:
-  * the identities share a lineage
-  * identity B has incremented the depth by 1
-  * the record for identity B contains a valid succession proof from A to B, signed by both keys
-  * if identity A named an authority, that authority has also published the hash of this proof
+A transition from identity key A to identity key B is continuous if:
+  * the identity keys share a lineage
+  * identity key B has incremented the depth by 1
+  * the record for identity key B contains a valid succession proof from A to B, signed by both keys
+  * if identity key A named an authority, that authority has also published the hash of this proof
 
 When rotating identity keys, the user should first post their new identity key.
-Sessions then lazily update their own identities when they are able to.
+Sessions then lazily update their own identity keys when they are able to.
 
 ### Migrating from the shipping classical key directory
 
@@ -138,39 +138,39 @@ keys to the classical key directory and PQ keys to the PQ directory.
 We use the succession mechanism to establish continuity between the
 classical and PQ key during the transition.
 
-We treat the classical key as an identity of suite 0. A suite-0 identity serves only
+We treat the classical key as an identity key of suite 0. A suite-0 identity serves only
 as a lineage root and as the `from` of the one succession hop to the first
-post-quantum identity. Its key also keeps signing the classical directory's records
+post-quantum identity key. Its key also keeps signing the classical directory's records 
 while the transition lasts, and is used for nothing else in this protocol. The
-suite-0 identity outlives the transition as the root of its lineage.
+suite-0 identity key outlives the transition as the root of its lineage.
 
-During this transition, the first post-quantum identity names the
-classical identity as its lineage root.
+During this transition, the first post-quantum identity key names the
+classical identity key as its lineage root. 
 
-#### Constructing the Suite 0 identity
-We derive the suite-0 identity from the declaration contents.
+#### Constructing the Suite 0 identity descriptor
+We derive the suite-0 identity key from the declaration contents.
 
 Given the DID `d` and its `com.germnetwork.declaration` record `R`:
 
 * `R.currentKey` MUST be 33 bytes whose first byte is `0x03` (Ed25519, in the
   predecessor's typed-key encoding). Otherwise, R does not contain a valid key.
-* The identity is:
+* The identity key is: 
 
   ```
-  Identity = { suite: 0,
+  IdentityDescriptor = { suite: 0,
                key: [0x0807, pk],   ; TLS SignatureScheme ed25519; pk: the 32 bytes after the type byte
                claim: [atproto, d],
                lineage: null, depth: 0, authority: null }
   ```
 
-  and its `IdentityRef` is computed as in 01, with suite 0's hash, SHA-256.
+  and its `IdentityDescriptorRef` is computed as in 01, with suite 0's hash, SHA-256. 
 * Only the key in the latest revision of `R` counts.
-* The first post-quantum identity has `lineage` = this `IdentityRef` and `depth` 1.
-  Its hop is an ordinary `SuccessionProof` with `from` = this `IdentityRef`;
+* The first post-quantum identity key has `lineage` = this `IdentityDescriptorRef` and `depth` 1.
+  Its hop is an ordinary `SuccessionProof` with `from` = this `IdentityDescriptorRef`;
   `sig_from` is a pure Ed25519 signature (RFC 8032) over
   `utf8("comm-protocol/suite0-sign/1") || Hash("comm-protocol/succession/1", from, to)`, hashed with suite 0's SHA-256. The prefix separates it from the predecessor's own signatures with this key.
   A reader verifies it with the key from `R`.
-* A suite-0 identity has no successor other than this one, and is only constructed by derivation from the classical directory.
+* A suite-0 identity key has no successor other than this one, and is only constructed by derivation from the classical directory.
 
 Classical keys are only valid if
 * no PQ key has ever been published, or

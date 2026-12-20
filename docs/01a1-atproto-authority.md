@@ -14,10 +14,11 @@ it endorses, per DID that it serves.
 
 ## Designating an authority
 
-A user can designate an authority in the `authority` field of each identity they create.
-It is fixed for that identity; changing it requires a succession. 
-This signals that any succession from this identity must be endorsed by the authority to be continuous. If we can't find an endorsement, the new identity still
-replaces the current key, but we treat the transition as discontinuous.
+A user can designate an authority in the `authority` field of each identity descriptor they create.
+It is fixed for that descriptor; changing it requires a succession. 
+This signals that any succession from this identity descriptor must be endorsed by the authority to be continuous. 
+If we can't find an endorsement, the new identity key still
+replaces the current identity key, but we treat the transition as discontinuous.
 
 ## The authority's records
 
@@ -32,4 +33,4 @@ messaging.authority          -- in the authority's repo; record key: the user's 
   proof hash = SequenceHash("comm-protocol/succession-proof/1", encoded SuccessionProof)
 ```
 
-where the proof hash uses the hash specified in the `from` identity's protocol suite.
+where the proof hash uses the hash specified in the `from` identity key's protocol suite.
