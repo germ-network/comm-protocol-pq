@@ -5,7 +5,7 @@
   "defs": {
     "main": {
       "type": "record",
-      "description": "DRAFT. Unsigned by the identity key; it rests on the repo signature only. No record admits only link holders. An AppView may render a message button on the profile from this record alone: for follows, to viewers this account follows; for closed, to none. The record names no app; which app the button opens is the viewer's.",
+      "description": "DRAFT. Unsigned by the identity key; it rests on the repo signature only. With no record, this graph admits nobody. An AppView may render a message button on the profile from this record alone: for follows, to viewers this account follows; with no record or an unknown value, to none. The record names no app; which app the button opens is the viewer's.",
       "key": "literal:self",
       "record": {
         "type": "object",
@@ -16,10 +16,9 @@
           "policy": {
             "type": "string",
             "knownValues": [
-              "closed",
               "follows"
             ],
-            "description": "closed: link holders only. follows: also accounts this account follows. A reader treats an unknown value as closed."
+            "description": "follows: accounts this account follows are admitted. An unknown value admits nobody."
           }
         }
       }

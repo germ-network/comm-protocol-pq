@@ -30,7 +30,7 @@ These records sit under the root.
 
 E.g.
 `lexicon.placeholder.messaging.bsky` names a lexicon that specifies an open enum
-of `closed`, `follows`, or `open`.
+whose first defined value is `follows`.
 
 ### Last Resort KeyPackage
 `lexicon.placeholder.messaging.keyPackage`

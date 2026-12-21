@@ -573,16 +573,17 @@ The KeyPackage is a last-resort KeyPackage, used by every initiator until replac
 
 #### 6.1.4. Contact policy records
 
-`….messaging.bsky` holds `policy`, judged against the account's Bluesky social graph:
+`….messaging.bsky` holds `policy`, judged against the account's Bluesky social graph.
+`policy` is an open set of values, of which this document defines one:
 
-- `closed`: this record admits nobody;
 - `follows`: accounts this account follows are admitted.
 
-No record admits every account, since that is not a decision about a social graph.
+No value admits every account, since that is not a decision about a social graph. An
+account that admits nobody through this graph publishes no record for it.
 
 Each social graph has its own collection and schema. A reader ignores graphs it doesn't
-know and treats an unknown `policy` value as `closed`. An initiator is admitted if any
-record admits it. With no contact-policy record, nobody is admitted by policy. These
+know, and a record with an unknown `policy` value admits nobody. An initiator is admitted
+if any record admits it. With no contact-policy record, nobody is admitted by policy. These
 records rest on the repository signature only. They feed the recipient's accept decision
 and the relay's admission, never session validity, and the recipient enforces its own
 current policy.
@@ -1665,8 +1666,8 @@ discontinuous change (Section 5.3).
   ignore unknown keys. Content's negative-integer keys are for private use.
 - **Content types** get new codes; none is ever named by a media type string on the wire.
   An unknown type is shown by its `fallback`.
-- **Contact policy.** A new social graph gets its own collection. Unknown values read as
-  `closed`.
+- **Contact policy.** A new social graph gets its own collection. A record with an
+  unknown value admits nobody.
 - **Labels.** Changing any hash or signature input list takes a new label version.
 - **MLS.** Clients list every ciphersuite, credential type, extension and proposal type
   they support, plus GREASE values.
