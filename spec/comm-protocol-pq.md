@@ -89,7 +89,8 @@ IdentityDescriptorRef:
 Agent:
 : A signing key to which an identity delegates, through its identity key, for one
   purpose. In MLS, an agent key is a leaf signature key, bound to the identity key by a
-  LeafCredential (Section 8.4).
+  LeafCredential (Section 8.4), directly or, in a 1:1 session, through the leaf's earlier
+  keys (Section 8.1).
 
 Context:
 : What an agent is for: one 1:1 session, one bundle of sending groups, or the published
@@ -915,13 +916,27 @@ record when it deletes the KeyPackage's private keys (Section 6.1.3).
 A 1:1 session is one MLS group of two members, created by the initiator, after which the
 members take turns making commits with an UpdatePath.
 
-- The leaf credential context is `2p_mls(group_id)`.
 - The initiator uses the recipient's published last-resort KeyPackage. The recipient joins
   from the Welcome, and no KeyPackage is returned.
-- The responder's first commit moves its leaf from the `prejoin` credential to a `2p_mls`
-  credential with a fresh leaf key and the same identity key.
+- A leaf keeps its KeyPackage's `prejoin` credential, byte-identical, when a commit
+  changes its leaf key. The new leaf key is bound by the framing signature under the leaf's
+  current key ([SLIM] Section 9.4), so the credential certifies the leaf's chain root: the
+  key the leaf held at epoch 0. A first commit carries no new credential.
+- A member that takes up a new identity key presents a new `2p_mls(group_id)` credential,
+  which certifies the leaf's new key directly (Section 11.2). Any change of credential
+  certifies the leaf's key directly; only an unchanged credential is carried by the chain.
+- A member records, for each leaf, the credential that the leaf's key chains from. A
+  restore or a move to a new device carries this record. A member checks each link once,
+  as it processes the commit that makes it. This is how a kept credential's identifiers
+  are associated with the leaf's `signature_key` ([RFC9420] Section 5.3.1): the
+  credential certifies the chain root, and each later key was bound under the key before
+  it.
 - A member commits only in its turn, so it cannot rotate while the peer is silent; the
   remedy is a new session.
+
+Before a member's first commit, a holder of its KeyPackage private keys who lacks its
+identity key can make that first commit onto a key of its own. Taking up a new identity key
+is the remedy.
 
 The Welcome uses the encrypted GroupInfo of [SLIM] and is header-encrypted to the HPKE
 init key of the recipient's KeyPackage, so that only the recipient can inspect it. It
@@ -1033,17 +1048,23 @@ cannot yet resolve it holds the commit and fetches the record again.
 2. The IdentityDescriptorRef resolves (Section 5.1), its suite matches the credential
    type, and its key algorithm and claim tag are in the suite's sets.
 3. `sig` verifies under the identity key.
-4. `sig_alg` and the signed leaf key are the leaf's.
+4. `sig_alg` and the signed leaf key are the leaf's or, in a 1:1 session, those of the
+   leaf's chain root (Section 8.1).
 5. The context is this session's (`2p_mls` with its `group_id`, or `bundle` with its
-   `bundle_id`), or `prejoin` on a leaf that has never been replaced.
+   `bundle_id`), or `prejoin` on a leaf whose credential has never been replaced.
 6. No two leaves share a `(claim_tag, subject)`. An Add that would create a second is
    invalid.
+7. At epoch 0, each leaf's key is the key its credential signs. In a 1:1 session, a
+   commit's leaf key is not a published KeyPackage key, nor a key that leaf has held
+   before.
 
 **Replacing a leaf.** A new credential for an existing leaf MUST:
 
 1. have the same `(claim_tag, subject)`;
 2. have the same context, or move once from `prejoin` to this session's context with a
-   fresh leaf key. A kept leaf key keeps a byte-identical credential;
+   fresh leaf key. A kept leaf key keeps a byte-identical credential. In a 1:1 session a
+   credential is replaced only when the leaf takes up a new identity key, and the new
+   credential certifies the leaf's new key;
 3. if its IdentityDescriptorRef differs, be in the same lineage at a strictly greater
    depth. An equal or lower depth is a rollback, and a different lineage is invalid. A
    leaf may move several depths at once. No SuccessionProof is carried or checked:
