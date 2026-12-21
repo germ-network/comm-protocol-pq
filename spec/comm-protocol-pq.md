@@ -576,8 +576,9 @@ The KeyPackage is a last-resort KeyPackage, used by every initiator until replac
 `….messaging.bsky` holds `policy`, judged against the account's Bluesky social graph:
 
 - `closed`: this record admits nobody;
-- `follows`: accounts this account follows are admitted;
-- `open`: anyone is admitted.
+- `follows`: accounts this account follows are admitted.
+
+No record admits every account, since that is not a decision about a social graph.
 
 Each social graph has its own collection and schema. A reader ignores graphs it doesn't
 know and treats an unknown `policy` value as `closed`. An initiator is admitted if any
