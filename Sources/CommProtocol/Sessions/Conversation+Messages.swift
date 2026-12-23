@@ -360,7 +360,7 @@ extension Conversation {
 
 extension Delivery {
 	/// The id of the session that a Welcome is to, or `nil` for a message.
-	fileprivate var foundedSessionID: Data? {
+	var foundedSessionID: Data? {
 		if case .welcome(let welcome, _) = self { welcome.groupID } else { nil }
 	}
 
