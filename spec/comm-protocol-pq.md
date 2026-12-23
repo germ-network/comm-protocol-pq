@@ -257,13 +257,15 @@ Each label has one fixed list of inputs. There are no optional inputs, and chang
 list requires a new label. Each input has exactly one byte form:
 
 - an object enters by its reference (IdentityDescriptorRef, SlimKeyPackageRef, …), never
-  nested;
+  nested. A SuccessionProof and a Content have none, and enter as they are encoded;
 - an integer at the fixed width stated for it, big-endian;
 - an absent value as `ε`;
 - an enumerated value as two inputs, its tag and then its value;
 - a string as `utf8(s)`;
 - a variable-length list as one input: a nested SequenceHash of its elements under its own
-  label.
+  label, with the hash function of the suite of the hash that contains it. An empty list is
+  not an absent value: it enters as the SequenceHash of no inputs. The one exception is the
+  cohort's DIDs in a MessageRef (Section 9.4), which are inputs of their own.
 
 An identity-key signature under label `L` is:
 
