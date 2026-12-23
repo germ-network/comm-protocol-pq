@@ -1533,7 +1533,9 @@ A Welcome is delivered by one of two ways in:
 A recipient's relay keeps an authenticated mailbox for each sender DID, admitted by the
 recipient's contact-policy records (Section 6.1.4). A delivery to it is authenticated by a
 signature under the sender's current identity key, as the sender's key record names it
-(Section 6.2), so the relay learns the sender's DID.
+(Section 6.2), so the relay learns the sender's DID. The relay specification, which calls
+this delivery a pair put, defines the signature and its input, so Section 13.4 has no label
+for it.
 
 - The sender finds the relay from the recipient's KeyPackage record's `relay`
   (Section 6.1.3).
