@@ -759,7 +759,8 @@ that the KeyPackage's leaf credential names that descriptor's IdentityDescriptor
 [RFC9420] and [SLIM], that its ciphersuite is one of Section 8.3, that its capabilities list
 `mls10`, that ciphersuite, the CredentialType of the record's suite (Section 8.4) and the
 `slim_mls` extension ([SLIM] Section 12), that every reference in it resolves from
-`objects`, and that `relay` is a syntactically valid hostname.
+`objects`, and that `relay` is a hostname ([RFC1123] Section 2.1) in ASCII, of at most 253
+bytes, with no trailing dot and no port, whose last label is not all digits.
 
 **Reading a replaced KeyPackage record.** A 1:1 Welcome names the initiator's KeyPackage by
 its SlimKeyPackageRef (Section 8.1), and the initiator may have replaced it since. A
@@ -2226,6 +2227,7 @@ group's required capabilities (Section 8.4).
 ### 16.1. Normative References
 
 - [RFC2119] Key words for use in RFCs to Indicate Requirement Levels.
+- [RFC1123] Requirements for Internet Hosts -- Application and Support.
 - [RFC8174] Ambiguity of Uppercase vs Lowercase in RFC 2119 Key Words.
 - [RFC9420] The Messaging Layer Security (MLS) Protocol.
 - [RFC8949] Concise Binary Object Representation (CBOR).
