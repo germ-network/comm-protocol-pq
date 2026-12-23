@@ -2230,8 +2230,11 @@ forgery.
 
 A member bounds the stall in two steps:
 
-1. After a wait of the application's choosing, it SHOULD start a new session through the
-   standing grant (Section 10.4), and keeps holding the message meanwhile.
+1. After a wait of the application's choosing, it SHOULD start a new session, through the
+   sender's standing grant if it holds one (Section 10.4), and keeps holding the message
+   meanwhile. A message that came through the DID mailbox does not call for this while the
+   member has no live session with the sender: it may have declined the Welcome, and a new
+   session would tell the sender that it is there.
 2. Once the absence horizon (Section 10.6) has passed since it received the message, it
    discards whatever it still holds; nothing delivered is retained longer.
 
