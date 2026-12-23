@@ -112,7 +112,10 @@ extension Conversation {
 	///
 	/// - Parameter own: This member's current descriptor, as `OwnIdentity` has it.
 	public func needsSession(as own: IdentityDescriptor) -> Bool {
-		activeSessionID == nil
+		guard let active = sessions.first(where: { $0.id == activeSessionID }) else {
+			return true
+		}
+		return active.session.ownSeat.descriptor.lineageID != own.lineageID
 	}
 
 	/// Returns whether this member's leaf in the active session is certified by the key of `own`. It is

@@ -27,9 +27,9 @@ extension Conversation {
 		_ content: Content, in thread: ThreadID? = nil, takingUp identity: OwnIdentity?,
 		drawingOn pool: inout GrantPool, now: Date
 	) throws -> MessageRef {
-		guard let index = sessions.firstIndex(where: { $0.id == activeSessionID }) else {
-			throw ConversationError.noSession
-		}
+		guard let index = sessions.firstIndex(where: { $0.id == activeSessionID }),
+			identity.map({ !needsSession(as: $0.descriptor) }) ?? true
+		else { throw ConversationError.noSession }
 		var (next, nextPool) = (self, pool)
 		let address = next.grants.takeAddress(for: peerIndex, now: now)
 		if peerRelay == nil {
@@ -42,10 +42,16 @@ extension Conversation {
 			now: now)
 
 		let ownLeaf = session.group.ownLeaf
-		let body = try session.group.protect(frame, certifyingNewLeafKeyWith: nil)
+		let depth = session.ownSeat.descriptor.depth
+		let successor = identity.flatMap { $0.descriptor.depth > depth ? $0 : nil }
+		let body = try session.group.protect(
+			frame,
+			certifyingNewLeafKeyWith: successor.map { successor in
+				{ try successor.leafCredential(for: $0, replacing: ownLeaf) }
+			})
 		if session.group.ownLeaf != ownLeaf {
 			let verdict = session.ownSeat.checkCommit(to: session.group.ownLeaf) { _ in
-				nil
+				successor?.descriptor
 			}
 			guard case .valid(let seat) = verdict else {
 				throw ConversationError.invalidLeaf

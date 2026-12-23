@@ -129,6 +129,8 @@ struct InMemoryGroup: SessionGroup {
 	private var nextLeaf: InMemoryScheme.Leaf?
 	/// Whether this member may make a commit now. A test sets it: the group doesn't take turns.
 	var isOwnTurn = true
+	/// The signature scheme of the group's ciphersuite. A test may set another.
+	var keyScheme: UInt16 = 0x0905
 
 	fileprivate init(
 		groupID: Data, requiredCredentialTypes: Set<UInt16>, isInitiator: Bool,
@@ -222,7 +224,7 @@ struct InMemoryGroup: SessionGroup {
 		SeatView(
 			groupID: groupID, requiredCredentialTypes: requiredCredentialTypes,
 			credentialType: leaf.credentialType, credential: leaf.credential,
-			key: leaf.key, keyScheme: 0x0905)
+			key: leaf.key, keyScheme: keyScheme)
 	}
 }
 

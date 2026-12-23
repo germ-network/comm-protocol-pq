@@ -23,4 +23,15 @@ public struct OwnIdentity: Sendable {
 		descriptor = pin.descriptor
 		self.signingKey = signingKey
 	}
+
+	/// Returns the encoded credential with which this identity certifies `leafKey`, the next key of
+	/// this member's leaf in a 1:1 session. That leaf is `leaf` before the change.
+	func leafCredential(for leafKey: Data, replacing leaf: SeatView) throws -> Data {
+		let credential = try LeafCredential(
+			leafKey: leafKey, leafKeyScheme: leaf.keyScheme,
+			context: .oneToOne(groupID: leaf.groupID), descriptor: descriptor,
+			identityKey: signingKey)
+		guard let credential else { throw ConversationError.invalidLeaf }
+		return try StrictCBOR.encode(credential)
+	}
 }
