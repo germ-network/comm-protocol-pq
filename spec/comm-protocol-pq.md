@@ -625,6 +625,8 @@ current policy.
    `com.atproto.repo.applyWrites` call [ATPROTO], so that no reader or monitor sees one
    without the other. This includes:
    - a new identity key (key record) and its KeyPackage record;
+   - both records of a suite, when the format version of either rises: a reader pins one
+     version for the two (Section 6.2), so a record left at the lower one would be refused;
    - during the transition, a fresh `com.germnetwork.declaration` and the key record of
      its post-quantum successor (Section 7.3).
 5. Only holders of the identity key can sign key and KeyPackage records. Holders
