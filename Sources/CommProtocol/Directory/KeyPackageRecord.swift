@@ -14,8 +14,9 @@ public struct SlimKeyPackageRef: Hashable, Sendable {
 /// The record that publishes a KeyPackage and the relay to deliver to, with the fields it
 /// carries.
 ///
-/// Nothing about them is checked, not even the signature.
-public struct KeyPackageRecord: Hashable, Sendable {
+/// Nothing about them is checked, not even the signature. It is `Codable` for storage, not in the
+/// encoding of its lexicon.
+public struct KeyPackageRecord: Codable, Hashable, Sendable {
 	/// The SlimMLS KeyPackage.
 	public let keyPackage: Data
 	/// The large objects that the KeyPackage references.

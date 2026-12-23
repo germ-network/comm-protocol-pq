@@ -75,9 +75,10 @@ public struct RepositoryReader: Sendable {
 	/// length of the log: limit what you accept.
 	public func replacedKeyPackage(
 		of suite: ProtocolSuite, provenByCAR car: Data
-	) throws -> VerifiedRecord<KeyPackageRecord>? {
+	) throws -> ReplacedKeyPackageRecord? {
 		do {
 			return try keyPackage(of: suite, provenByCAR: car, under: document)
+				.flatMap(ReplacedKeyPackageRecord.init)
 		} catch let error where isKeyFailure(error, under: document) {
 			// The last live operation gives `document`. No key of a nullified one counts: the
 			// verifier doesn't check who signed it.
@@ -89,7 +90,8 @@ public struct RepositoryReader: Sendable {
 				).document
 				do {
 					return try keyPackage(
-						of: suite, provenByCAR: car, under: earlier)
+						of: suite, provenByCAR: car, under: earlier
+					).flatMap(ReplacedKeyPackageRecord.init)
 				} catch let error where isKeyFailure(error, under: earlier) {
 					continue
 				}
