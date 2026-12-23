@@ -421,11 +421,12 @@ A change from identity key `A` to identity key `B` of the same DID is **continuo
 and only if:
 
 - `A` and `B` have the same lineage id and `B.depth > A.depth`;
-- the key record for `B` carries every hop from `A` to `B` (Section 6.1.2); and
+- the reader holds every hop from `A` to `B`, from the key record for `B` (Section 6.1.2) or
+  from a key monitor (Section 6.4); and
 - each of those hops is valid and endorsed.
 
 Any other change is **discontinuous**: an unendorsed hop, a missing hop (including a pin
-older than the oldest hop the record keeps), a different lineage, or a successor with no
+older than the oldest hop the reader holds), a different lineage, or a successor with no
 proof.
 
 Continuity is judged by each reader from its own pin, so two readers can disagree: a
@@ -696,8 +697,9 @@ monitor.
    - no pin: first contact (Section 14.2);
    - the same IdentityDescriptorRef: no change;
    - same lineage, greater depth: a change, classified by Section 5.3. The reader finds
-     the pinned descriptor among the hops as the hop whose `IdentityDescriptorRef(from)`
-     is the pinned IdentityDescriptorRef; if none is, a hop is missing. Each hop from the
+     the pinned descriptor among the hops it holds, linked as in step 5, as the hop whose
+     `IdentityDescriptorRef(from)` is the pinned IdentityDescriptorRef; if none is, a hop is
+     missing. Each hop from the
      pinned descriptor on is verified by Section 5.2 and its endorsement checked by
      Section 6.3. Hops older than the pin are not verified;
    - same lineage, equal or lower depth: a rollback. The reader rejects the record;
@@ -924,7 +926,7 @@ After the cutover, a client SHOULD delete its `com.germnetwork.declaration`, so 
 client reading it directly, without a monitor, finds no classical key. The suite-0
 descriptor stays the root of its lineage: a reader already pinned past it never consults
 the declaration, and one still pinned to it after the hop has been trimmed sees a
-discontinuous change.
+discontinuous change, unless a key monitor still has the hop (Section 5.3).
 
 **Carrying relationships over.** A relationship on the predecessor protocol moves to this
 one when either side delivers a Welcome to a mailbox grant it received over the
