@@ -890,16 +890,16 @@ monitor specification. Combining monitors is in Section 6.2.
 ## 7. Migration from the Classical Directory
 
 The predecessor protocol [ACP] publishes an Ed25519 key in a monolithic record,
-`com.germnetwork.declaration`. This section links that key to a post-quantum lineage by
-one succession hop.
+`com.germnetwork.declaration` [DECLARATION]. This section links that key to a post-quantum
+lineage by one succession hop.
 
 ### 7.1. Deriving the Suite-0 Descriptor
 
 Given a DID `d` and the latest revision of its `com.germnetwork.declaration` record `R`:
 
-1. `R.currentKey` MUST be 33 bytes whose first byte is `0x03` (Ed25519, in the
-   predecessor's typed-key encoding). Otherwise `R` contains no valid key, and `d` has no
-   suite-0 descriptor.
+1. `R.currentKey` MUST be 33 bytes whose first byte is `0x03` (`curve25519Signing` in the
+   encoding of [ACP]'s `TypedKeyMaterial`). Otherwise `R` contains no valid key, and `d` has
+   no suite-0 descriptor.
 2. Let `pk` be the 32 bytes after the type byte.
 3. The suite-0 descriptor is
 
@@ -2256,6 +2256,8 @@ fixed by the group's required capabilities (Section 8.4).
   2026-12-18.
 - [ACP] The predecessor protocol,
   https://github.com/germ-network/autonomous-comm-protocol/tree/487ec68.
+- [DECLARATION] The lexicon of `com.germnetwork.declaration`,
+  https://github.com/germ-network/lexicon/blob/027cf5a/lexicons/com/germnetwork/declaration.json.
 - [PMR] Personal Messaging Relay,
   https://github.com/germ-network/atproto-pmr/tree/33e7329/spec.
 
