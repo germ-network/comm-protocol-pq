@@ -1311,7 +1311,7 @@ trimmed, and an absent bitmap means none is missing. At most 128 bytes, so the w
 is 1024 frames.
 
 Bit `i` of the bitmap is bit `i mod 8` of byte `i div 8`, counting from the most
-significant bit. [Editor's note: this bit order is an editorial choice, not yet confirmed.]
+significant bit.
 
 **Sender procedure.**
 
