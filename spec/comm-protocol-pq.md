@@ -1040,8 +1040,22 @@ sig = Sign(sk, "comm-protocol/leaf-credential/1";
 There is exactly one signed credential per (identity key, context, leaf key); re-signing
 would change the SlimMLS `CredentialRef`. The credential carries no time.
 
-[Open: the CredentialType values (from the MLS private-use range); the TLS framing of the
-CBOR inside `Credential`; what a `prejoin` topic names.]
+The CredentialType of suite `s` is `0xF000 + s` for suites up to `0x0FFF`, so `0xF001` for
+suite 1. Suite 0 has none, since its descriptors never appear on a leaf (Section 4). The
+body of the MLS `Credential` is the encoded LeafCredential in one variable-length vector,
+as a `basic` credential carries its identity ([RFC9420] Section 5.3):
+
+```
+struct {
+    CredentialType credential_type;     /* 0xF000 + suite */
+    opaque leaf_credential<V>;          /* LeafCredential, deterministic CBOR */
+} Credential;
+```
+
+[Editor's note: the CredentialType values are from the MLS private-use range and are
+provisional.]
+
+[Open: what a `prejoin` topic names.]
 
 A commit that presents a new descriptor does not carry it. Its key record is published
 first (Section 11.2), and members resolve the IdentityDescriptorRef from it; a member that
@@ -1744,9 +1758,10 @@ The ML-DSA context string is `comm-protocol/1`.
 
 ### 13.6. MLS Registrations
 
-One CredentialType per protocol suite for the LeafCredential, and a LeafNode extension type
-for client properties, taken from the MLS private-use range. [Open:
-the values, and the encoding of the client properties.]
+One CredentialType per protocol suite for the LeafCredential, `0xF000 + suite`
+(Section 8.4, provisional), and a LeafNode extension type for client properties, both
+taken from the MLS private-use range. [Open: the extension type's value, and the encoding
+of the client properties.]
 
 ## 14. Security Considerations
 
