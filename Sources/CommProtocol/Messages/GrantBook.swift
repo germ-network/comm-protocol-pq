@@ -59,8 +59,9 @@ public struct GrantBook: Codable, Sendable {
 	/// The result omits a member that is given nothing; if it is empty, the frame carries no
 	/// `grants`.
 	///
-	/// A member whose supply is below half of `target` is topped up to it, as far as the pool
-	/// goes. An Introduction can't go without grants, so for one, `minimum` is 1.
+	/// A member whose supply is below half of `target`, or that has to be given some, is topped up
+	/// to it, as far as the pool goes. An Introduction can't go without grants, so for one,
+	/// `minimum` is 1.
 	///
 	/// - Parameter minimum: How many grants every member is given, whatever its supply.
 	mutating func topUp(
@@ -69,10 +70,10 @@ public struct GrantBook: Codable, Sendable {
 		var supplies: [UInt64: Supply] = [:]
 		for (index, member) in members.sorted(by: { $0.key < $1.key }) {
 			let supply = member.issued.filter { $0.countsTowardSupply(at: now) }
-			guard supply.count * 2 < target else { continue }
+			guard supply.count * 2 < target || minimum > 0 else { continue }
 			// The holder discards its grants for any other host once it is given one for this.
 			let kept = supply.filter { $0.host == pool.relay }
-			let drawn = pool.draw(target - kept.count, now: now)
+			let drawn = pool.draw(max(target - kept.count, minimum), now: now)
 			guard !drawn.isEmpty else { continue }
 			members[index]?.issued = kept + drawn
 			supplies[index] = Supply(drawn)

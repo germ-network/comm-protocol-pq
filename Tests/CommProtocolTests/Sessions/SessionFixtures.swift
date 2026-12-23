@@ -1,3 +1,4 @@
+import Crypto
 import Foundation
 import Testing
 
@@ -48,4 +49,182 @@ func stored<Value: Codable>(_ value: Value) throws -> [Value] {
 		try JSONDecoder().decode(Value.self, from: JSONEncoder().encode(value)),
 		try StrictCBOR.decode(Value.self, from: StrictCBOR.encode(value)),
 	]
+}
+
+/// One member's side of a conversation with one other, as an application runs it.
+///
+/// It stores the conversation after every call, and goes on with what it reads back.
+struct Side {
+	/// The member with each KeyPackage it has published, the current one last.
+	var members: [Member]
+	/// The member's key record, as others read it.
+	var keyRecord: VerifiedRecord<CurrentKeyRecord>
+	var pool: GrantPool
+	var chat: Conversation<InMemoryGroup>
+	/// Whether it is stored as JSON after each call, and then as CBOR.
+	var stores = [true, true]
+
+	/// Creates a side whose pool has the grants numbered `numbers`.
+	init(
+		_ member: Member, with peer: DID, grants numbers: ClosedRange<UInt8>,
+		standingGrant: UInt8
+	) throws {
+		members = [member]
+		keyRecord = try member.identity.keyRecord(at: 3)
+		pool = GrantPool(relay: member.published.relay)
+		pool.add(grants(numbers, host: member.published.relay))
+		chat = try #require(
+			Conversation(
+				as: member.identity.descriptor, with: peer,
+				standingGrant: MailboxKey(number: standingGrant)))
+	}
+
+	var member: Member { members.last! }
+
+	/// The scheme of this member, which can read the KeyPackages of `other`.
+	func scheme(reading other: Side? = nil) -> InMemoryScheme {
+		InMemoryScheme(
+			keyPackages: SampleKeyPackages(
+				(members + (other?.members ?? [])).map(\.keyPackage)),
+			held: Set(members.map(\.keyPackage.reference)))
+	}
+
+	/// This member's records, as others read them.
+	func records(at now: Date = midnight) -> PeerRecords {
+		PeerRecords(keys: [keyRecord], keyPackages: [member.record], readAt: now)
+	}
+
+	mutating func store() throws {
+		for format in stores.indices where stores[format] {
+			chat = try stored(chat)[format]
+		}
+	}
+
+	mutating func start(with other: Side, at now: Date = midnight) throws {
+		try chat.startSession(
+			with: other.records(at: now), from: member.published, drawingOn: &pool,
+			by: scheme(reading: other), now: now)
+		try store()
+	}
+
+	/// Accepts the oldest pending Welcome.
+	@discardableResult
+	mutating func accept(from other: Side, at now: Date = midnight) throws -> Bool {
+		let isAccepted = chat.accept(
+			try #require(chat.welcomes.first).id, isAdmitted: true,
+			with: other.records(at: now), as: members.map(\.identity.descriptor),
+			by: scheme(reading: other), now: now)
+		try store()
+		return isAccepted
+	}
+
+	@discardableResult
+	mutating func say(
+		_ text: String, in thread: ThreadID? = nil, replacing write: MessageRef? = nil,
+		at now: Date = midnight
+	) throws -> MessageRef {
+		let reference = try chat.send(
+			.text(text, replacing: write), in: thread, drawingOn: &pool, now: now)
+		try store()
+		return reference
+	}
+
+	/// Takes what the other side's relay client delivers.
+	mutating func receive(_ delivery: Delivery, at now: Date = midnight) throws {
+		switch delivery {
+		case .message(let body, let address):
+			chat.receive(body, at: address.key, by: scheme(), now: now)
+		case .welcome(let welcome, let standingGrant):
+			let body = try #require(welcome.deliverableBody(at: now))
+			if let standingGrant {
+				chat.receive(body, at: standingGrant, by: scheme(), now: now)
+			} else {
+				chat.receive(
+					welcome: body, through: .didMailbox(isAdmitted: true),
+					by: scheme(), now: now)
+			}
+		}
+		try store()
+	}
+
+	/// Delivers everything there is to deliver.
+	mutating func deliver(to other: inout Side, at now: Date = midnight) throws {
+		while let delivery = chat.deliveries.first {
+			try other.receive(delivery, at: now)
+			chat.deliveries.removeFirst()
+			try store()
+		}
+	}
+}
+
+/// Alice and Bob, who have nothing of each other.
+func makeStrangers() throws -> (alice: Side, bob: Side) {
+	let alice = try Member(Identity(seed: Data(repeating: 1, count: 32)), "alice")
+	let bob = try Member(
+		Identity(seed: Data(repeating: 2, count: 32), claim: .atproto(bobDID)), "bob")
+	return (
+		try Side(alice, with: bobDID, grants: 1...60, standingGrant: 201),
+		try Side(bob, with: aliceDID, grants: 101...160, standingGrant: 202)
+	)
+}
+
+/// Alice and Bob in a session that Alice founded, and in which Bob has written "Hi" and Alice has
+/// received it.
+func makeAcquaintances() throws -> (alice: Side, bob: Side) {
+	var (alice, bob) = try makeStrangers()
+	try alice.start(with: bob)
+	try alice.deliver(to: &bob)
+	try bob.accept(from: alice)
+	try bob.say("Hi")
+	try bob.deliver(to: &alice)
+	return (alice, bob)
+}
+
+extension Content {
+	/// A text whose salt is made from it.
+	static func text(_ text: String, replacing write: MessageRef? = nil) -> Content {
+		Content(
+			salt: Data(SHA256.hash(data: Data(text.utf8)).prefix(16)), sentAt: 0,
+			body: Body(.plainText(text)), replaces: write)!
+	}
+}
+
+extension Write {
+	var text: String? {
+		if case .plainText(let text) = content.body.media { text } else { nil }
+	}
+}
+
+extension Conversation {
+	/// The texts of all messages, in alphabetical order.
+	var texts: [String] { messages.all.compactMap(\.latest.text).sorted() }
+
+	/// Everything that is stored, to compare one value with itself after a call.
+	var snapshot: Data {
+		get throws { try StrictCBOR.encode(self) }
+	}
+}
+
+extension DeliveryAddress {
+	var key: MailboxKey {
+		switch self {
+		case .grant(let grant): grant.key
+		case .standingGrant(let key): key
+		}
+	}
+}
+
+extension Delivery {
+	/// The body of a message.
+	var body: Data? {
+		if case .message(let body, _) = self { body } else { nil }
+	}
+
+	/// The key of the mailbox it goes to, or `nil` for a DID mailbox.
+	var key: MailboxKey? {
+		switch self {
+		case .message(_, let address): address.key
+		case .welcome(_, let standingGrant): standingGrant
+		}
+	}
 }
