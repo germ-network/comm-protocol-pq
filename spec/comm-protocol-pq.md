@@ -1411,8 +1411,9 @@ number below 1 names no frame: a sender leaves it clear, and a receiver ignores 
 Only an explicit missing mark makes a frame lost. A frame below the window, or one sent to a
 member that never acknowledges, stays unconfirmed. Frames sent to a lineage that has since
 closed, or to a descriptor whose change this member judged discontinuous, are closed when
-the change is accepted: whether they were confirmed or lost no longer changes, and they are
-never sent again to its successor.
+the change is accepted: whether they were confirmed or lost no longer changes, and a client
+offers no repair on that member's account. A repair made for another member is an ordinary
+frame, and still reaches everyone in the session.
 
 **Repair.** A lost frame is shown to the user as not delivered. A client MUST NOT re-send
 content automatically. If the user re-sends, the repair is an ordinary frame whose Content
@@ -2037,8 +2038,9 @@ session only, so `seq` plays no part in rejecting replays.
 ### 14.8. Repair
 
 Automatic re-sending is a hazard: it would send content again without the user's
-decision, possibly into a different session. Repair is always a user action, and frames
-are never re-sent to a new lineage of the peer.
+decision, possibly into a different session. Repair is always a user action, and is not
+offered on account of a peer whose identity key has changed discontinuously since (Section
+9.3).
 
 ### 14.9. Removal
 
