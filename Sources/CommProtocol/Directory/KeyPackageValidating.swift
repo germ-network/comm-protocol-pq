@@ -1,0 +1,51 @@
+import Foundation
+
+/// Checks SlimMLS KeyPackages by the rules of MLS, for a reader of the key directory.
+public protocol KeyPackageValidating {
+	/// Returns what an encoded KeyPackage says, or `nil` unless it is valid by [RFC9420] and
+	/// [SLIM] and every reference in it resolves from `objects`.
+	///
+	/// Support for the extensions that SlimMLS needs is part of that. The caller checks what this
+	/// protocol adds: the range of the lifetime, the ciphersuite and the leaf credential.
+	func validatedContents(
+		of keyPackage: Data, resolvingFrom objects: [Data]
+	) -> KeyPackageContents?
+}
+
+/// What a valid KeyPackage says, as far as the key directory asks.
+///
+/// All of it is fixed by `reference`, which hashes the KeyPackage and so the references in it.
+public struct KeyPackageContents: Sendable {
+	/// The reference to the KeyPackage.
+	let reference: SlimKeyPackageRef
+	/// The MLS ciphersuite.
+	let cipherSuite: UInt16
+	/// The start of the leaf's `lifetime`.
+	let notBefore: UInt64
+	/// The end of the leaf's `lifetime`.
+	let notAfter: UInt64
+	/// The `credentials` in the leaf's capabilities.
+	let supportedCredentialTypes: Set<UInt16>
+	/// The `credential_type` of the leaf's credential.
+	let credentialType: UInt16
+	/// The content of the credential's `leaf_credential<V>`, without the length before it.
+	let credential: Data
+	/// The leaf's `signature_key`.
+	let leafKey: Data
+
+	/// Creates the contents from a KeyPackage that the caller has validated.
+	package init(
+		reference: SlimKeyPackageRef, cipherSuite: UInt16, notBefore: UInt64,
+		notAfter: UInt64, supportedCredentialTypes: Set<UInt16>, credentialType: UInt16,
+		credential: Data, leafKey: Data
+	) {
+		self.reference = reference
+		self.cipherSuite = cipherSuite
+		self.notBefore = notBefore
+		self.notAfter = notAfter
+		self.supportedCredentialTypes = supportedCredentialTypes
+		self.credentialType = credentialType
+		self.credential = credential
+		self.leafKey = leafKey
+	}
+}

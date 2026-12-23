@@ -1,7 +1,7 @@
 /// A protocol suite this library supports (spec section 4).
 ///
 /// The raw value is the suite's number on the wire.
-public enum ProtocolSuite: UInt16, Sendable {
+public enum ProtocolSuite: UInt16, Codable, Sendable {
 	/// The predecessor protocol's classical key, read as the root of a migrated lineage.
 	case suite0 = 0
 	/// SHA-256 and ML-DSA-65.
