@@ -9,7 +9,7 @@ import Foundation
 /// it is not checked against a DID mailbox's recipient.
 actor InMemoryRelay: Relay {
 	struct SignedWelcome: Codable {
-		let sender: String
+		let sender: DID
 		let body: Data
 	}
 
@@ -28,11 +28,11 @@ actor InMemoryRelay: Relay {
 	/// Makes keys and entry ids unique.
 	private var counter: UInt64 = 0
 	/// Senders each recipient admits.
-	private let admitted: [String: Set<String>]
+	private let admitted: [DID: Set<DID>]
 	private let isWelcome: @Sendable (Data) -> Bool
 
 	init(
-		now: Date, admitted: [String: Set<String>] = [:],
+		now: Date, admitted: [DID: Set<DID>] = [:],
 		isWelcome: @escaping @Sendable (Data) -> Bool
 	) {
 		self.now = now
@@ -99,7 +99,7 @@ actor InMemoryRelay: Relay {
 	}
 
 	func deliver(
-		signedWelcome: Data, toDIDMailboxOf recipient: String, at host: String
+		signedWelcome: Data, toDIDMailboxOf recipient: DID, at host: String
 	) throws {
 		let welcome = try JSONDecoder().decode(SignedWelcome.self, from: signedWelcome)
 		guard admitted[recipient]?.contains(welcome.sender) == true else {
