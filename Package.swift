@@ -66,6 +66,7 @@ let package = Package(
 			dependencies: [
 				"CommProtocolAtproto",
 				.product(name: "AtprotoTypesVerifyMocks", package: "AtprotoTypes"),
+				.product(name: "GermConvenienceHTTP", package: "GermConvenience"),
 				.product(name: "Crypto", package: "swift-crypto"),
 			]
 		),

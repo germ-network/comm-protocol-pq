@@ -140,3 +140,10 @@ struct InvalidPublicKey: RepoFixturePublicKey {
 	let repoFixtureMulticodec: UInt64 = 0x1200
 	let repoFixtureCompressedRepresentation = Data([2] + Array(repeating: 0xff, count: 32))
 }
+
+/// The JSON text of `object` with its keys sorted, by which two objects can be compared.
+func sortedJSON(_ object: Any) throws -> String {
+	String(
+		decoding: try JSONSerialization.data(withJSONObject: object, options: .sortedKeys),
+		as: UTF8.self)
+}

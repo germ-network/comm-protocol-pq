@@ -18,9 +18,25 @@ extension CurrentKeyRecord {
 			counter: counter, signatures: signatures)
 	}
 
-	/// The record to write, with its `$type`.
+	/// The record to write, with its `$type`. Its counter is at most 2^53 − 1, as in every plan.
 	var dataModel: DAGCBORValue {
-		fatalError("unimplemented")
+		.map(
+			[
+				("$type", .string(RecordPath.currentKey(.suite1).collection)),
+				("identityDescriptor", .bytes(identityDescriptor)),
+				(
+					"succession",
+					.array(
+						succession.map {
+							.map([
+								("from", .bytes($0.from)),
+								("proof", .bytes($0.proof)),
+							])
+						})
+				),
+				("did", .string(did.description)),
+				("counter", .integer(Int64(counter))),
+			] + signatures.map { ("sigV\($0.key)", .bytes($0.value)) })
 	}
 }
 
@@ -45,9 +61,16 @@ extension KeyPackageRecord {
 			signatures: signatures)
 	}
 
-	/// The record to write, with its `$type`.
+	/// The record to write, with its `$type`. Its counter is at most 2^53 − 1, as in every plan.
 	var dataModel: DAGCBORValue {
-		fatalError("unimplemented")
+		.map(
+			[
+				("$type", .string(RecordPath.keyPackage(.suite1).collection)),
+				("keyPackage", .bytes(keyPackage)),
+				("objects", .array(objects.map(DAGCBORValue.bytes))),
+				("relay", .string(relay)),
+				("counter", .integer(Int64(counter))),
+			] + signatures.map { ("sigV\($0.key)", .bytes($0.value)) })
 	}
 }
 
