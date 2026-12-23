@@ -139,6 +139,19 @@ struct KeyPackageRecordTests {
 		#expect(try isSigned(signed(counter: (1 << 53) - 1)))
 	}
 
+	@Test("A reference to a KeyPackage is stored as one byte string")
+	func storesReferenceAsBytes() throws {
+		let reference = SlimKeyPackageRef(Data([1, 2]))
+		#expect(try StrictCBOR.encode(reference) == Data([0x42, 1, 2]))
+		#expect(
+			try StrictCBOR.decode(SlimKeyPackageRef.self, from: Data([0x42, 1, 2]))
+				== reference)
+		#expect(throws: (any Error).self) {
+			try StrictCBOR.decode(
+				SlimKeyPackageRef.self, from: Data([0x62, 0x61, 0x62]))
+		}
+	}
+
 	@Test("A publication needs the descriptor's own key, and never one of suite 0")
 	func refusesOtherKeys() throws {
 		func isMade(_ descriptor: IdentityDescriptor, by key: IdentitySigningKey) -> Bool {

@@ -25,6 +25,18 @@ struct SessionGroupTests {
 		return (group, try #require(scheme.join(inspected, from: alice.record.record)))
 	}
 
+	@Test("A Welcome gives no group with a KeyPackage other than the one it names")
+	func joinsOnlyWithNamedKeyPackage() throws {
+		let other = try Member(alice.identity, "other")
+		let scheme = InMemoryScheme(of: bob, reading: alice, other)
+		let welcome = try InMemoryScheme(of: alice, reading: bob).makeGroup(
+			from: alice.published, to: bob.published, introduction: Data()
+		).welcome
+		let inspected = try #require(scheme.inspect(welcome))
+		#expect(scheme.join(inspected, from: other.record.record) == nil)
+		#expect(scheme.join(inspected, from: alice.record.record) != nil)
+	}
+
 	@Test("A frame reaches the other member once, and opens in no other group")
 	func carriesFramesOnce() throws {
 		var (alice, bob) = try makeGroup()

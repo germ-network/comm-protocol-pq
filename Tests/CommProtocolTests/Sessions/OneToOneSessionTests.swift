@@ -24,7 +24,7 @@ struct OneToOneSessionTests {
 		session: OneToOneSession<InMemoryGroup>, welcome: OutgoingWelcome
 	) {
 		try #require(
-			try aliceScheme.foundSession(
+			try aliceScheme.makeSession(
 				from: alice.published, to: bob.published, readAt: readAt,
 				introducing: sampleIntroduction))
 	}
@@ -47,7 +47,7 @@ struct OneToOneSessionTests {
 			descriptor: bob.identity.descriptor, reference: alice.keyPackage.reference,
 			record: alice.record.record)
 		#expect(
-			try aliceScheme.foundSession(
+			try aliceScheme.makeSession(
 				from: mismatched, to: bob.published, readAt: midnight,
 				introducing: sampleIntroduction) == nil)
 
@@ -120,7 +120,7 @@ struct OneToOneSessionTests {
 			let other = try Member(identity, "other")
 			let scheme = InMemoryScheme(of: alice, reading: other)
 			#expect(
-				try scheme.foundSession(
+				try scheme.makeSession(
 					from: alice.published, to: other.published,
 					readAt: midnight, introducing: sampleIntroduction) == nil)
 		}
