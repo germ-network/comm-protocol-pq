@@ -697,7 +697,7 @@ monitor.
    - no pin: first contact (Section 14.2);
    - the same IdentityDescriptorRef: no change;
    - same lineage, greater depth: a change, classified by Section 5.3. The reader finds
-     the pinned descriptor among the hops it holds, linked as in step 5, as the hop whose
+     the pinned descriptor among the hops it holds, linked as in step 5, as the last hop whose
      `IdentityDescriptorRef(from)` is the pinned IdentityDescriptorRef; if none is, a hop is
      missing. Each hop from the
      pinned descriptor on is verified by Section 5.2 and its endorsement checked by
