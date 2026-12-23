@@ -693,10 +693,10 @@ monitor.
    `did` is `d`, and decodes `identityDescriptor` as a well-formed IdentityDescriptor `C`
    of that suite with claim [1, `utf8(d)`].
 3. Verifies the signature Section 6.1.1 selects under `C`'s key.
-4. Checks that `counter` is not lower than the pinned key-record counter for the lineage,
-   and the format version not lower than the pinned version. A record whose `counter`
-   equals the pinned one MUST be byte-identical to the pinned record; otherwise it is
-   rejected.
+4. Checks that `counter` is at most 2^53 − 1 and not lower than the pinned key-record counter
+   for the lineage, and the format version not lower than the pinned version. A record whose
+   `counter` equals the pinned one MUST be byte-identical to the pinned record; otherwise it
+   is rejected.
 5. Decodes every hop, and checks that each proof's `to` is the IdentityDescriptorRef of
    the next hop's `from`, or of `C` for the last hop.
 6. Compares `C` with the pin:
@@ -732,12 +732,12 @@ the pin meanwhile, and its messages are held (Sections 5.3, 8.2 and 14.11); seat
 presenting a descriptor the reader already accepts carry on.
 
 **Reading a KeyPackage record.** The reader verifies the record's signature under the
-pinned descriptor of the same suite, checks that `counter` is not lower than the pinned
-KeyPackage counter (and, if equal, that the record is byte-identical to the pinned one)
-and that the format version is not lower than the pinned version, and checks that the
-KeyPackage's leaf credential names that descriptor's IdentityDescriptorRef in the
-`prejoin` context. It also checks that the KeyPackage is valid by [RFC9420] and [SLIM],
-that its ciphersuite is one of Section 8.3 and its capabilities cover what a session needs
+pinned descriptor of the same suite, checks that `counter` is at most 2^53 − 1 and not lower
+than the pinned KeyPackage counter (and, if equal, that the record is byte-identical to the
+pinned one) and that the format version is not lower than the pinned version, and checks
+that the KeyPackage's leaf credential names that descriptor's IdentityDescriptorRef in the
+`prejoin` context. It also checks that the KeyPackage is valid by [RFC9420] and [SLIM], that
+its ciphersuite is one of Section 8.3 and its capabilities cover what a session needs
 (Section 8.4), that every reference in it resolves from `objects`, and that `relay` is a
 syntactically valid hostname.
 
