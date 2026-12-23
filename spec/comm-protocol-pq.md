@@ -568,11 +568,13 @@ The KeyPackage is a last-resort KeyPackage, used by every initiator until replac
   [RFC9420] Section 7.2 to the full range, so that no clock enters an add. Key
   replacement, not expiry, bounds the KeyPackage's life.
 - The owner SHOULD replace it on a randomized schedule, and MUST replace it, with a fresh
-  leaf key and a higher counter, on any device removal.
+  leaf key and a higher counter, on any device removal. That does not by itself stop the
+  removed device from founding sessions with the old one (Section 14.9).
 - After replacing it, the owner keeps the old KeyPackage's private keys until it has
   drained every mailbox, starting at least one day after the replacement, and MUST delete
   them once the absence horizon has passed since that day (Section 10.6). An initiator
-  reads the KeyPackage record at most one day before delivering a Welcome to it. A
+  reads the KeyPackage record at most one day before delivering a Welcome to it, and
+  delivers a Welcome at most one day after founding its session. A
   Welcome kept for inspection keeps what it needs to be joined, and a 1:1 session keeps its
   own copy of the leaf's keys until this member's first commit with an UpdatePath.
 - It is published whatever the contact policy.
@@ -726,6 +728,32 @@ that its ciphersuite is one of Section 8.3 and its capabilities cover what a ses
 (Section 8.4), that every reference in it resolves from `objects`, and that `relay` is a
 syntactically valid hostname.
 
+**Reading a replaced KeyPackage record.** A 1:1 Welcome names the initiator's KeyPackage by
+its SlimKeyPackageRef (Section 8.1), and the initiator may have replaced it since. A
+recipient first reads the DID's current key and KeyPackage records. If the current
+KeyPackage is not the one named, it asks its monitors for the record that held it (Section
+6.4), when it first opens the Welcome, which it does on fetching it, and keeps that record
+with the Welcome. It checks the record as it would a current one, except that:
+
+- the commit's signature is checked under the DID document's current `#atproto` signing key
+  or, if that fails, under an earlier one that the DID's history proves: for did:plc, the
+  signing key of any operation in the DID's valid operation log. The reader does not ask
+  when the commit was made, since `rev` is not a time. A method that proves no history, such
+  as did:web, offers only the current key. If no such key verifies the commit, the record is
+  unavailable;
+- the record is not the current one, so the pinned counter, the comparison with the pinned
+  record and the pinned format version do not apply;
+- it never moves the pin, and it serves only to check the Welcome that names it. A reader
+  MUST NOT found a session from it or use its `relay`.
+
+The record's signature is still checked under the DID's current descriptor for that suite. A
+KeyPackage signed under an earlier one fails, so a Welcome does not outlive a change of the
+initiator's identity key. While a reader holds a hop for an endorsement (Section 5.3), it
+holds the Welcome too.
+
+If no monitor has the record, the KeyPackage is an unresolvable reference (Section 14.11):
+the recipient holds the Welcome and MUST NOT accept it.
+
 **On failure.** A record that fails a check is treated as absent. A DID whose records are
 absent, invalid or unresolvable has no usable binding: the reader MUST NOT start a new
 session with it, and SHOULD show existing sessions with it as unverified. Failure never
@@ -783,7 +811,8 @@ change is discontinuous (Section 5.3).
 A key monitor follows the atproto repository event stream (the firehose), or syncs
 repositories, and keeps, per DID, a history of the key, KeyPackage, contact-policy and
 authority records, and during the transition of `com.germnetwork.declaration`. It
-serves its current snapshot of the key directory.
+serves its current snapshot of the key directory and, for a window, replaced KeyPackage
+records (below).
 
 - A monitor cannot issue keys. It can deny service, serve stale content, or split its view
   among requesters.
@@ -797,6 +826,17 @@ serves its current snapshot of the key directory.
   some monitor's state. An owner SHOULD watch its own records, and its authority's record
   for it, through its monitors.
 - A monitor is a natural place for a transparency log.
+
+**Replaced KeyPackages.** A recipient can open a Welcome after its initiator has replaced
+the KeyPackage it names. A monitor SHOULD therefore keep each KeyPackage record, with its
+repository proof, for one day plus the absence horizon (Section 10.6), 91 days, after it
+sees the record replaced or deleted, and serve it by its SlimKeyPackageRef. That is how late
+a recipient can need the record. The initiator may replace its KeyPackage as soon as it has
+founded the session; it delivers the Welcome at most one day later (Section 6.1.3); and the
+recipient's relay keeps the Welcome for the absence horizon from then. The recipient keeps a
+replaced KeyPackage's private keys as long, for the same reason. A monitor SHOULD NOT serve
+the record by its reference for longer, whatever history it keeps, since a removed device
+can use it for as long as it is served (Section 14.9).
 
 A monitor verifies each record's repository proof (Section 6.2) before it stores it, and
 serves the proof with the record; its check does not replace the reader's. It therefore
@@ -988,11 +1028,21 @@ This document relies on these parts of [ONE2ONE]:
   recipient before it accepts.
 - After the one Add, no commit carries a proposal.
 
+**The initiator's KeyPackage.** The Welcome names it only by reference, and the recipient
+obtains it from the key directory, if need be after it was replaced. The recipient MUST NOT
+accept the Welcome unless the KeyPackage's record passes the checks of Section 6.2, under
+the initiator's current descriptor. It reads the initiator's key record again when it
+accepts, and checks the KeyPackage record it kept under the descriptor it then finds.
+
+An initiator that takes up a new identity key SHOULD found again, with its new KeyPackage,
+each session that the recipient has not answered, since the recipient will refuse the
+earlier Welcome. Frames sent in the earlier session may not reach the recipient. Those that
+do not are judged lost once the recipient acknowledges a later frame, and only the user
+re-sends them (Section 9.3).
+
 [Open, deferred to [ONE2ONE]: which member commits first, and recovery when a turn is
 lost; whether the recipient's `prejoin` leaf may send application messages before its
-first commit; and how the recipient obtains the initiator's KeyPackage, which the Welcome
-names only by reference, once the initiator has replaced its record (Section 6.1.3), and
-whether the counter rule of Section 6.2 applies to it.]
+first commit.]
 
 ### 8.2. Sending Groups
 
@@ -1903,7 +1953,10 @@ A monitor can deny service, replay old content and split its view. It cannot for
 identity-key signature, and, because readers verify each record's repository proof
 (Section 6.2), it cannot serve a record the DID's repository never held. Readers pin
 counters, depth, version, suite and repository revision, so a replayed record is refused
-by any reader that has seen a newer one. A reader with no pin depends on its monitors'
+by any reader that has seen a newer one. A replaced KeyPackage record is the exception, and
+serves only to check a Welcome (Section 6.2). The commit that proves it may be signed by an
+earlier repository signing key; a holder of that key still cannot forge the identity-key
+signature on the record. A reader with no pin depends on its monitors'
 honesty, and different monitors may hold different views. A transparency log would bound
 split views; this document does not define one.
 
@@ -1971,6 +2024,27 @@ A removed device keeps what it held until every context rotates and its access a
 is revoked. In a bundle, removal completes only as each group takes up the rotated leaf.
 In a 1:1 session, a member can rotate only in its turn.
 
+A removed device also keeps the leaf keys of the KeyPackage that was current when it was
+removed, and any grants it held. A Welcome it signs with those keys names a KeyPackage that
+was once the user's own, and monitors are asked to serve it for 91 days after it was
+replaced, and no longer (Section 6.4). Grants and standing grants authenticate nothing, so
+they do not stop the device; a DID mailbox does, unless the device can sign under the
+user's current identity key (Section 10.3).
+
+If the user made a succession on removal, the KeyPackage names an earlier descriptor, and a
+recipient that has read the new key record refuses the Welcome (Section 6.2). If the user
+replaced only the KeyPackage, the device can go on founding 1:1 sessions as the user until
+monitors stop serving the old one. The window does not bound bundles: a device that still
+holds the user's current identity key can found one with nothing else (Section 8.2).
+
+Such a session does not end by itself, and the user does not see it. It joins the pool of
+the user's cohort with that recipient (Section 8.5): a frame in it with a `seq` above the
+user's makes it the recipient's active session, and the recipient's later messages in the
+existing conversation then go to the device alone. A later succession leaves its seat on
+the earlier descriptor, which an application can show as pending (Section 5.3), but does
+not close it. Section 11.3 therefore calls for a succession, not only a new KeyPackage,
+when a device is no longer trusted.
+
 A removed device also keeps any credential it held for fetching from the user's relay,
 with which it can read the metadata of deliveries and drain entries before the user's
 other devices fetch them. A relay serving several devices of one user SHOULD give each
@@ -2011,7 +2085,8 @@ Grants and standing grants (Section 10) have neither property by design. They on
 messages to a mailbox and forge nothing. A removed device keeps those it holds, and can
 still get messages admitted to their issuers' mailboxes until they expire, at most 30
 days after minting, or for a standing grant until replaced. A Welcome it sends fails to
-seat its owner's current identity key.
+seat its owner's current identity key if the owner has made a succession since; otherwise
+Section 14.9 applies.
 
 ### 14.11. Unresolvable References
 
@@ -2044,7 +2119,8 @@ group's required capabilities (Section 8.4).
   anyway.
 - **The authority's records** show which DIDs it serves and when they change keys.
 - **Key monitors** learn every DID a user looks up, including those it is about to
-  contact.
+  contact. A lookup of a replaced KeyPackage also shows that the user holds a Welcome from
+  its owner.
 - **The relay** learns the DID it serves, the grants and standing grants registered and
   when, the sender DID on DID-mailbox deliveries, and the size, time and network address
   of each delivery. It does not learn the sender of a grant delivery except by network
