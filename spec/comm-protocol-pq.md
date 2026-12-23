@@ -68,7 +68,9 @@ step in order.
 Wire objects are described in CDDL [RFC8610] and encoded in CBOR [RFC8949] under its
 Core Deterministic Encoding Requirements. `‖` is byte-string concatenation. `u16(x)` and
 `u64(x)` are the 2-byte and 8-byte big-endian encodings of an unsigned integer.
-`utf8(s)` is the UTF-8 encoding of a string. `ε` is the empty byte string.
+`utf8(s)` is the UTF-8 encoding of a string. `ε` is the empty byte string. `bstr .cbor X`
+says what a byte string is meant to hold. If it does not decode as `X`, the object around it
+is still valid.
 
 Identity:
 : A user-facing account, which persists across changes of key. A DID is one kind of
