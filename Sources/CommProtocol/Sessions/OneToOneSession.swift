@@ -15,7 +15,11 @@ struct OneToOneSession<Group: SessionGroup>: Codable, Sendable {
 
 	/// The other member as the sender of this session's frames.
 	var peer: SenderContext {
-		fatalError("unimplemented")
+		let (own, peer) = (ownSeat.descriptor, peerSeat.descriptor)
+		let cohort = Cohort([own.claim.did, peer.claim.did])
+		return SenderContext(
+			member: cohort.index(of: peer.claim.did)!, lineage: peer.lineageID,
+			formationDepth: peerFormationDepth)
 	}
 
 	/// Creates the session of a new group, or returns `nil` if the other member's leaf is not a
@@ -25,7 +29,14 @@ struct OneToOneSession<Group: SessionGroup>: Codable, Sendable {
 	///   - ownSeat: The seat of the group's `ownLeaf`.
 	///   - peerDescriptor: The descriptor that the other member's KeyPackage names.
 	init?(_ group: Group, ownSeat: Seat, peerDescriptor: IdentityDescriptor) {
-		fatalError("unimplemented")
+		let verdict = Seat.checkEntry(of: group.peerLeaf, beside: ownSeat) { _ in
+			peerDescriptor
+		}
+		guard case .valid(let peerSeat) = verdict else { return nil }
+		self.group = group
+		self.ownSeat = ownSeat
+		self.peerSeat = peerSeat
+		peerFormationDepth = peerDescriptor.depth
 	}
 }
 
@@ -45,7 +56,16 @@ extension SessionScheme {
 		from own: CurrentKeyPackage, to peer: CurrentKeyPackage, readAt: Date,
 		introducing introduction: Introduction
 	) throws -> (session: OneToOneSession<Group>, welcome: OutgoingWelcome)? {
-		fatalError("unimplemented")
+		let (group, welcome) = try makeGroup(
+			from: own, to: peer, introduction: StrictCBOR.encode(introduction))
+		let verdict = Seat.checkEntry(of: group.ownLeaf, beside: nil) { _ in
+			own.descriptor
+		}
+		guard case .valid(let ownSeat) = verdict,
+			let session = OneToOneSession(
+				group, ownSeat: ownSeat, peerDescriptor: peer.descriptor)
+		else { return nil }
+		return (session, OutgoingWelcome(welcome, relay: peer.relay, readAt: readAt))
 	}
 }
 
@@ -60,7 +80,9 @@ struct OutgoingWelcome: Codable, Hashable, Sendable {
 	/// Creates the Welcome `body`, made with a KeyPackage whose record was read at `readAt` and
 	/// names `relay`.
 	fileprivate init(_ body: Data, relay: String, readAt: Date) {
-		fatalError("unimplemented")
+		self.body = body
+		self.relay = relay
+		deadline = readAt + 86_400
 	}
 
 	/// Returns the Welcome to deliver, or `nil` if it is too late. Then found another session, from
@@ -70,6 +92,6 @@ struct OutgoingWelcome: Codable, Hashable, Sendable {
 	/// it, and delivers a Welcome at most one day after founding its session" (spec section
 	/// 6.1.3). Reading comes before founding, so the first limit is the one that counts.
 	func deliverableBody(at now: Date) -> Data? {
-		fatalError("unimplemented")
+		now <= deadline ? body : nil
 	}
 }
