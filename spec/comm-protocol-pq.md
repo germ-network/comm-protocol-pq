@@ -1344,10 +1344,10 @@ peer's stream. If the new descriptor claims the same lineage, the sender may not
 this receiver judged the change discontinuous, and continues its numbering. The receiver
 then opens a new, empty view of stream `(C, L_S)`, which takes frames only from sessions
 formed with the new descriptor or a later one, whatever `seq` they start at, and never from
-an old session whose seat moved to it. The new view holds nothing below the first `seq` it
-receives. In its acknowledgements (Section 9.3) the receiver marks every such frame within
-the window as missing, so that it confirms nothing it took only under the earlier
-descriptor.
+an old session whose seat moved to it. The new view starts empty, so the receiver's
+acknowledgements (Section 9.3) mark every earlier frame within the window as missing, and
+confirm nothing it took only under the earlier descriptor. An earlier frame that still arrives
+from a session the view takes is recorded like any other.
 
 **Frames outside the view.** After a discontinuous change, a frame from a session formed
 with an earlier descriptor is outside the current view. A receiver MUST NOT process the
