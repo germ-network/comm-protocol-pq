@@ -701,7 +701,8 @@ monitor.
      `IdentityDescriptorRef(from)` is the pinned IdentityDescriptorRef; if none is, a hop is
      missing. Each hop from the
      pinned descriptor on is verified by Section 5.2 and its endorsement checked by
-     Section 6.3. Hops older than the pin are not verified;
+     Section 6.3. A hop that fails makes the change discontinuous, not the record invalid.
+     Hops older than the pin are not verified;
    - same lineage, equal or lower depth: a rollback. The reader rejects the record;
    - a different lineage that the reader has seen superseded for this DID: a replay. The
      reader MUST reject the record. A reader keeps the set of lineages it has seen
