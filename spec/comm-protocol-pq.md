@@ -1,6 +1,6 @@
 # Comm Protocol (PQ): Specification
 
-Status: draft. Sections marked *TBD* are not yet written.
+Status: draft.
 This is generated from the design documents in [`docs/`](../docs/).
 In a conflict, those documents govern intent; this one governs wire formats, hash and
 signature inputs, and procedures. A conflict is a defect in one of them, to be reported.
@@ -2351,16 +2351,40 @@ NSIDs.]
 
 ## Appendix B. Test Vectors
 
-*TBD.* Vectors are needed for:
+The vectors are in [`test-vectors/`](../test-vectors/), as JSON. Each file is a list of cases.
 
-- IdentityDescriptor encoding and IdentityDescriptorRef: a genesis, a successor, with and
-  without an authority;
-- SuccessionProof encoding, the succession message, and the proof hash;
-- the suite-0 derivation from a declaration, and the suite-0 hop with an Ed25519
-  `sig_from`;
-- key record and KeyPackage record signature inputs, including the `versions` and `chain`
-  folds;
-- the LeafCredential signature input for each context;
-- member index ordering for a cohort;
-- CohortEnvelope and Ack encodings, including a trimmed bitmap;
-- Content encoding and MessageRef.
+| File | Cases | What it pins |
+|---|---|---|
+| `sequence-hash.json` | 14 | the hash of a fixed input list for every SequenceHash label of Section 13.4, with empty lists and absent values (Section 4.1) |
+| `identity-signatures.json` | 2 | an identity-key signature under suites 0 and 1, from a seed (Section 4.1) |
+| `ed25519-speccheck.json` | 12 | edge cases of Ed25519 verification, of which only the third and fourth are valid (Section 4.1) |
+| `ed25519-small-order.json` | 14 | signatures under keys of small order, all invalid (Section 4.1) |
+| `identity-descriptor.json` | 6 | an IdentityDescriptor and its reference: genesis, successor and suite 0, with and without an authority (Section 5.1) |
+| `succession.json` | 3 | a SuccessionProof, its message and its hash, from a genesis, a successor and a suite-0 descriptor (Section 5.2) |
+| `key-record.json` | 3 | the message that a key record's `sigV1` signs, with its `versions` and `chain` inputs (Section 6.1.2) |
+| `key-package-record.json` | 3 | the same for a KeyPackage record (Section 6.1.3) |
+| `declaration-key.json` | 10 | the suite-0 descriptor derived from a declaration's `currentKey`, or none (Section 7.1) |
+| `leaf-credential.json` | 3 | a LeafCredential and its message in each context (Section 8.4) |
+| `introduction.json` | 4 | an Introduction, with and without a first frame (Section 8.6) |
+| `member-index.json` | 4 | the order of a cohort's DIDs (Section 9.2) |
+| `cohort-envelope.json` | 10 | a CohortEnvelope with each of its fields (Section 9.2) |
+| `ack.json` | 14 | an Ack made from the frames taken, with a trimmed and a full bitmap (Section 9.3) |
+| `content.json` | 15 | a Content and its MessageRef, for each body type, and each operation but a repair, which has the form of an edit (Section 9.4) |
+
+**How they are made.** `generator/generate.py` writes every file but the two `ed25519-` ones
+from `generator/inputs.json`. It is written from this document, not from the Swift code, and
+uses other libraries for CBOR, signatures and SequenceHash. An ML-DSA signature is
+randomized, so the generator keeps the one in the file as long as it verifies. The
+signatures of later format versions in the record files are placeholders.
+`ed25519-speccheck.json` is copied from https://github.com/novifinancial/ed25519-speccheck
+(6551933), with its license beside it. `ed25519-small-order.json` is computed from the curve
+equation, so that only the small-order rule rejects its canonical keys.
+
+**How they are checked.** The Swift tests run against every file. CI runs the generator
+again and fails if a file it writes changes; the two `ed25519-` files are checked by the
+tests alone.
+
+**What they do not cover.** MLS objects (KeyPackages, Welcomes, commits) and which of them are
+valid; sealed attachments; repository proofs and the JSON form of records; suite migration;
+relay requests; and the procedures that depend on a reader's state, such as pins, continuity
+and the pool of sessions.
