@@ -221,7 +221,7 @@ extension Conversation {
 		case .held: return (false, nil)
 		case .refused:
 			welcomes.remove(at: index)
-			discardUnclaimed()
+			discardUnclaimed(after: pending.route)
 			return (false, nil)
 		case .accepted(let session, let introduction):
 			welcomes.remove(at: index)
@@ -256,15 +256,17 @@ extension Conversation {
 
 	/// Disposes of a pending Welcome that the user doesn't want.
 	///
-	/// What the DID mailbox brought and is held goes too, unless another Welcome waits or this member
-	/// is in a session that isn't over: which of them a message belongs to can't be told. What comes
-	/// for this Welcome later is held, and shows nothing.
+	/// Unless it came through a standing grant, what the DID mailbox brought and is held goes too. That
+	/// stays if another such Welcome waits or this member is in a session that isn't over: which of
+	/// them a message belongs to can't be told. What comes for this Welcome later is held, and shows
+	/// nothing.
 	public mutating func decline(_ welcome: PendingWelcome) {
 		guard let index = welcomes.firstIndex(where: { $0.id == welcome.id }) else {
 			return
 		}
-		welcomeBook.dispose(of: welcomes.remove(at: index).welcome)
-		discardUnclaimed()
+		let removed = welcomes.remove(at: index)
+		welcomeBook.dispose(of: removed.welcome)
+		discardUnclaimed(after: removed.route)
 	}
 
 	// MARK: This member's lineage

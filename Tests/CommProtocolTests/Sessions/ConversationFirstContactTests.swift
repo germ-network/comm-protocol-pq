@@ -189,6 +189,54 @@ struct ConversationFirstContactTests {
 	}
 
 	@Test(
+		"A Welcome that came to a grant or standing grant says nothing of what the DID mailbox brought, neither when it is disposed of nor while it waits"
+	)
+	func keepsWhateverHappensAtOtherMailboxes() throws {
+		var (alice, bob) = try makeStrangers()
+		_ = bob.chat.grants.topUp(from: &bob.pool, now: midnight)
+		try alice.start(with: bob)
+		let welcome = alice.chat.deliveries.removeFirst()
+		try alice.say("one")
+		try alice.deliver(to: &bob)
+		#expect(bob.chat.heldBodies.count == 1)
+
+		/// Returns the body of a Welcome that anyone could make, which brings `introduction`.
+		func makeJunk(_ introduction: Data) throws -> Data {
+			try alice.scheme(reading: bob).makeGroup(
+				from: alice.member.published, to: bob.member.published,
+				introduction: introduction
+			).welcome
+		}
+		func receive(_ body: Data, at key: MailboxKey) {
+			bob.chat.receive(
+				body, through: .mailbox(key), by: bob.scheme(), now: midnight)
+		}
+		let standingGrant = bob.chat.grants.standingGrant
+		let readable = try StrictCBOR.encode(sampleIntroduction)
+		receive(try makeJunk(readable), at: MailboxKey(number: 101))
+		receive(try makeJunk(Data("garbage".utf8)), at: standingGrant)
+		#expect(bob.chat.welcomes.isEmpty)
+		#expect(bob.chat.heldBodies.count == 1)
+		receive(try makeJunk(readable), at: standingGrant)
+		bob.chat.decline(try #require(bob.chat.welcomes.first))
+		#expect(bob.chat.heldBodies.count == 1)
+
+		var other = bob
+		try bob.receive(welcome)
+		try bob.accept(from: alice)
+		#expect(bob.chat.texts == ["one"])
+
+		other.chat.receive(
+			try makeJunk(readable), through: .mailbox(standingGrant),
+			by: other.scheme(), now: midnight)
+		try other.receive(welcome)
+		#expect(other.chat.welcomes.count == 2)
+		other.chat.decline(try #require(other.chat.welcomes.last))
+		#expect(other.chat.welcomes.count == 1)
+		#expect(other.chat.heldBodies.isEmpty)
+	}
+
+	@Test(
 		"While another Welcome waits, what the DID mailbox brought stays, and arrives when that is accepted"
 	)
 	func keepsForOtherWelcome() throws {
