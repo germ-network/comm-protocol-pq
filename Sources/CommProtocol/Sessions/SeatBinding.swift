@@ -15,9 +15,9 @@ enum SeatBinding: Hashable, Sendable {
 	/// The seat presents a later descriptor of the lineage than the pin.
 	///
 	/// Either the reader has yet to read the key record that has it, or it waits for an
-	/// endorsement. Hold the seat's messages and ask again once the pin has moved. It may never
-	/// reach a forged descriptor, so bound the wait as for an unresolvable reference (spec
-	/// section 14.11).
+	/// endorsement. Hold the seat's messages, don't send on the session (spec section 8.5), and
+	/// ask again once the pin has moved. It may never reach a forged descriptor, so bound the
+	/// wait as for an unresolvable reference (spec section 14.11).
 	case ahead
 	/// The seat does not speak for the DID. Found a new session.
 	case broken
