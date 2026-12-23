@@ -1291,7 +1291,8 @@ lineage id of the sender's IdentityDescriptor in the MLS credential of the sessi
 carrying the frame, so it is not on the wire. A succession keeps the lineage, and so the
 stream, across every session of the pool. A new lineage starts a new stream at 1. A
 lineage continues only together with its sequence state: a client that restores the
-identity key without that state MUST start a new lineage.
+identity key without that state MUST start a new lineage. A frame numbered 0 has a wrong
+`seq`: it is taken like any other, and 0 is never missing.
 
 **Member index.** A member's index is its zero-based position among the cohort's DIDs,
 each encoded `utf8(did)` and sorted bytewise. Every session of the cohort agrees on it
@@ -1378,6 +1379,9 @@ is 1024 frames.
 
 Bit `i` of the bitmap is bit `i mod 8` of byte `i div 8`, counting from the most
 significant bit.
+
+A view marks every frame it hasn't taken, also those before the first it received. A bit for a
+number below 1 names no frame: a sender leaves it clear, and a receiver ignores it.
 
 **Sender procedure.**
 
