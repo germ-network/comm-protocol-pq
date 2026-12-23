@@ -1748,8 +1748,9 @@ often keeps the grants it hands out well within their lifetime.
 
 **Relay change.** After naming a new relay, an issuer mints grants only there, keeps its
 old relay accepting until the last grant minted there has expired, and fetches from it
-until drained. A holder that receives a member's grants for a new host discards that
-member's grants for any other host.
+until drained. Once it has given a member grants at the new relay, that member's earlier
+ones no longer count toward its supply. A holder that receives a member's grants for a new
+host discards that member's grants for any other host.
 
 Grants ride only frames with user content; a commit needs no carrier of its own, since its
 chunks travel with such a frame (Section 9.1).
