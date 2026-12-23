@@ -1028,7 +1028,7 @@ LeafCredential = {
 
 Context = [1, bstr]     ; 2p_mls: group_id of a 1:1 session
         / [2, bstr]     ; bundle: bundle_id of a bundle
-        / [3, bstr]     ; prejoin: the topic, or empty
+        / [3, h'']      ; prejoin: empty until a topic is defined
 ```
 
 ```
@@ -1073,7 +1073,8 @@ cannot yet resolve it holds the commit and fetches the record again.
 4. `sig_alg` and the signed leaf key are the leaf's or, in a 1:1 session, those of the
    leaf's chain root (Section 8.1).
 5. The context is this session's (`2p_mls` with its `group_id`, or `bundle` with its
-   `bundle_id`), or `prejoin` on a leaf whose credential has never been replaced.
+   `bundle_id`), or `prejoin` on a leaf whose credential has never been replaced. A
+   `prejoin` value other than the empty byte string is invalid until a topic is defined.
 6. No two leaves share a `(claim_tag, subject)`. An Add that would create a second is
    invalid.
 7. When a leaf enters the group, its key is the key its credential signs. In a 1:1
@@ -1754,7 +1755,7 @@ The ML-DSA context string is `comm-protocol/1`.
 |---|---|---|
 | 1 | `2p_mls` | `group_id` |
 | 2 | `bundle` | `bundle_id` |
-| 3 | `prejoin` | topic, or empty |
+| 3 | `prejoin` | empty until a topic is defined |
 
 ### 13.6. MLS Registrations
 
