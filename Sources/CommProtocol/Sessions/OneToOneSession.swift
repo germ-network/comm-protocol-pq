@@ -41,8 +41,8 @@ struct OneToOneSession<Group: SessionGroup>: Codable, Sendable {
 }
 
 extension SessionScheme {
-	/// Founds a session with a peer, or returns `nil` if the two leaves can't form one, such as
-	/// when both are of one DID.
+	/// Makes a session that this member founds with a peer, or returns `nil` if the two leaves
+	/// can't form one, such as when both are of one DID.
 	///
 	/// The session becomes this member's active one.
 	///
@@ -52,7 +52,7 @@ extension SessionScheme {
 	///   - peer: The peer's current KeyPackage.
 	///   - readAt: When the record of `peer` was read from the key monitors.
 	///   - introduction: What the peer needs to reach this member.
-	func foundSession(
+	func makeSession(
 		from own: CurrentKeyPackage, to peer: CurrentKeyPackage, readAt: Date,
 		introducing introduction: Introduction
 	) throws -> (session: OneToOneSession<Group>, welcome: OutgoingWelcome)? {

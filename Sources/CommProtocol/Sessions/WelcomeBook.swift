@@ -16,10 +16,12 @@ struct WelcomeBook: Codable, Sendable {
 	/// Creates a book that has seen no Welcome.
 	init() {}
 
-	/// Opens a Welcome, or returns `nil` if there is nothing to keep of it.
+	/// Opens a Welcome, or returns `nil` if it can't be opened, repeats one that was decided on,
+	/// isn't admitted, or has an introduction that doesn't parse. The book records the last two
+	/// as disposed of.
 	///
-	/// It can't be opened, repeats one that was decided on, isn't admitted, or has an
-	/// introduction that doesn't parse. The book records the last two as disposed of.
+	/// Read the record that holds `initiatorKeyPackage` at once, and keep it with the Welcome:
+	/// key monitors serve a replaced one only for a while.
 	///
 	/// Hold no second Welcome with the `groupID` of one that is held already: the book doesn't
 	/// know those that wait.

@@ -153,7 +153,7 @@ struct WelcomeBookTests {
 	func acceptsCurrentKeyPackage() throws {
 		var book = WelcomeBook()
 		var (founded, outgoing) = try #require(
-			try InMemoryScheme(of: alice, reading: bob).foundSession(
+			try InMemoryScheme(of: alice, reading: bob).makeSession(
 				from: alice.published, to: bob.published, readAt: midnight,
 				introducing: sampleIntroduction))
 		let body = try #require(outgoing.deliverableBody(at: midnight))
