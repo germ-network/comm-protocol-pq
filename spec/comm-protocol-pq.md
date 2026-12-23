@@ -285,8 +285,8 @@ but `M` after a prefix (below).
   prefix keeps this signature apart from them. It is verified as [RFC8032] Section 5.1.7
   specifies, which rejects an `S` that is not below
   the group order. A verifier also MUST reject a non-canonical encoding of `A` or `R` and
-  an `A` of small order, and uses the cofactorless equation `[S]B = R + [k]A`, so that
-  every verifier reaches the same answer.
+  an `A` of small order, and uses the cofactorless equation `[S]B = R + [k]A`, with `k`
+  reduced modulo the group order, so that every verifier reaches the same answer.
 
 MLS's own signatures (leaf nodes, KeyPackages, framed content) use `SignWithLabel` as
 [RFC9420] defines. They are unchanged, except that an application message in a 1:1 session
