@@ -2189,10 +2189,10 @@ A member bounds the stall in two steps:
 
 Whoever controls what a reader fetches (the PDS, a monitor) could serve a key record of a
 lower suite, or a record stripped to a lower format version. A reader pins the highest
-suite and format version it has seen for a DID and refuses records below them
-(Section 6.2), and stripping a signature breaks the others (Section 6.1.1). A reader with
-no pin has no such defence (Section 14.2). Within a session, the suites are fixed by the
-group's required capabilities (Section 8.4).
+suite it has seen for a DID and the highest format version in its lineage, and refuses records
+below them (Section 6.2), and stripping a signature breaks the others (Section 6.1.1). A
+reader with no pin has no such defence (Section 14.2). Within a session, the suites are
+fixed by the group's required capabilities (Section 8.4).
 
 ## 15. Privacy Considerations
 
