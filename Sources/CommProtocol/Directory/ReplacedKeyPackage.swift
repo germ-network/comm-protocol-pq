@@ -42,9 +42,10 @@ public enum ReplacedKeyPackageReading: Hashable, Sendable {
 	/// no valid record holds the KeyPackage, or it names an identity key that the reader doesn't
 	/// know, which can be one that it has yet to read.
 	///
-	/// Hold the Welcome with any record that monitors gave for the KeyPackage, and read the key record and the KeyPackage record again. "The recipient
-	/// holds the Welcome and MUST NOT accept it" (spec section 6.2), for no longer than any
-	/// unresolvable reference (spec section 14.11).
+	/// Hold the Welcome with any record that monitors gave for the KeyPackage, and read the key
+	/// record and the KeyPackage record again: "the recipient holds the Welcome and MUST NOT
+	/// accept it" (spec section 6.2), for no longer than any unresolvable reference (spec
+	/// section 14.11).
 	case unresolvable
 }
 
@@ -64,6 +65,45 @@ extension ReplacedKeyPackageReading {
 		under keyReading: KeyRecordReading?,
 		validatedBy validator: some KeyPackageValidating
 	) {
-		fatalError("unimplemented")
+		guard let pin = keyReading?.usablePin else {
+			self = .unresolvable
+			return
+		}
+		let descriptor = pin.descriptor
+		let holders = records.filter {
+			$0.repository == descriptor.claim.did && $0.suite == descriptor.key.suite
+		}.compactMap { holder in
+			validator.validatedContents(
+				of: holder.record.keyPackage, resolvingFrom: holder.record.objects
+			).map { (record: holder, contents: $0) }
+		}.filter { $0.contents.reference == reference }
+		guard let contents = holders.first?.contents else {
+			self = .unresolvable
+			return
+		}
+
+		// `reference` fixes the contents, so no other record can mend a fault in them.
+		guard let credential = contents.prejoinCredential else {
+			self = .refused
+			return
+		}
+		guard credential.descriptor == descriptor.reference else {
+			// Only a continuous predecessor is known never to be the current key again.
+			self =
+				pin.continuousPredecessors.contains(credential.descriptor)
+				? .refused : .unresolvable
+			return
+		}
+		guard credential.isSigned(by: descriptor, for: contents.leafKey) else {
+			self = .refused
+			return
+		}
+
+		let valid = holders.first {
+			$0.record.record.isValid(under: descriptor, reference: reference)
+		}
+		self =
+			valid.map { .usable(.init(descriptor: descriptor, record: $0.record)) }
+			?? .unresolvable
 	}
 }
