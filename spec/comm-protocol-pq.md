@@ -527,7 +527,7 @@ This document defines version 1.
 | Field | Type | Content |
 |---|---|---|
 | `identityDescriptor` | bytes | the encoded current IdentityDescriptor |
-| `succession` | array of hop | the most recent hops to `identityDescriptor`, oldest first; empty for a genesis or when none are kept |
+| `succession` | array of hop | the most recent hops to `identityDescriptor`, oldest first; empty only for a genesis |
 | `did` | did | the repository's DID |
 | `counter` | integer | the key-record counter: increases with every key-record write in this lineage, shared across suites; at most 2^53 − 1 |
 | `sigV1` | bytes | the identity-key signature below |
@@ -548,8 +548,8 @@ chain = Hash_s("comm-protocol/succession-chain/1"; proof_1, …, proof_n)
 `identityDescriptor`, and `collection` and `rkey` are the record's own collection NSID and
 record key.
 
-How many hops to keep is the writer's choice. Keeping hops lets readers that were offline
-link their pin to the current descriptor.
+A writer MUST keep the newest hop. How many older ones to keep is its choice. Keeping hops
+lets readers that were offline link their pin to the current descriptor.
 
 #### 6.1.3. KeyPackage record
 
