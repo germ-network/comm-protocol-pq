@@ -1,8 +1,9 @@
 # Comm Protocol (PQ): Specification
 
 Status: draft. Sections marked *TBD* are not yet written.
-This is generated from the design documents in [`docs/`](../docs/); 
-those documents take precedence in any conflict.
+This is generated from the design documents in [`docs/`](../docs/).
+In a conflict, those documents govern intent; this one governs wire formats, hash and
+signature inputs, and procedures. A conflict is a defect in one of them, to be reported.
 
 `[Open: …]` marks a question not yet decided;
 `[Editor's note: …]` marks a known inconsistency or an editorial choice to be confirmed.
