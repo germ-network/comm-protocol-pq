@@ -32,7 +32,14 @@ struct WelcomeBook: Codable, Sendable {
 	mutating func open(
 		_ welcome: Data, isAdmitted: Bool, by scheme: some SessionScheme
 	) -> InspectedWelcome? {
-		fatalError("unimplemented")
+		guard let inspected = scheme.inspect(welcome),
+			!decided.contains(inspected.groupID)
+		else { return nil }
+		guard isAdmitted, inspected.parsedIntroduction != nil else {
+			dispose(of: inspected)
+			return nil
+		}
+		return inspected
 	}
 
 	/// Accepts a Welcome if everything it depends on holds now.
@@ -53,13 +60,33 @@ struct WelcomeBook: Codable, Sendable {
 		from records: [ReplacedKeyPackageRecord], under keyReading: KeyRecordReading?,
 		as own: [IdentityDescriptor], by scheme: Scheme
 	) -> WelcomeDecision<Scheme.Group> {
-		fatalError("unimplemented")
+		guard !decided.contains(welcome.groupID), isAdmitted,
+			let introduction = welcome.parsedIntroduction
+		else {
+			dispose(of: welcome)
+			return .refused
+		}
+		let reading = ReplacedKeyPackageReading(
+			of: welcome.initiatorKeyPackage, from: records, under: keyReading,
+			validatedBy: scheme)
+		if case .unresolvable = reading { return .held }
+
+		decided.insert(welcome.groupID)
+		guard case .usable(let keyPackage) = reading,
+			let group = scheme.join(welcome, from: keyPackage.record.record),
+			case .valid(let ownSeat) = Seat.checkEntry(
+				of: group.ownLeaf, beside: nil,
+				resolving: { reference in own.first { $0.reference == reference } }),
+			let session = OneToOneSession(
+				group, ownSeat: ownSeat, peerDescriptor: keyPackage.descriptor)
+		else { return .refused }
+		return .accepted(session, introduction)
 	}
 
 	/// Records that this member won't accept a Welcome, because the user declined it or it was
 	/// held for an absence horizon.
 	mutating func dispose(of welcome: InspectedWelcome) {
-		fatalError("unimplemented")
+		decided.insert(welcome.groupID)
 	}
 }
 
@@ -78,4 +105,11 @@ enum WelcomeDecision<Group: SessionGroup>: Sendable {
 	/// and retry, for no longer than an absence horizon from its receipt. Then dispose of it (spec
 	/// section 14.11).
 	case held
+}
+
+extension InspectedWelcome {
+	/// The introduction, or `nil` if it doesn't parse.
+	fileprivate var parsedIntroduction: Introduction? {
+		try? StrictCBOR.decode(Introduction.self, from: introduction)
+	}
 }
