@@ -112,10 +112,10 @@ extension Conversation {
 	///
 	/// - Parameter own: This member's current descriptor, as `OwnIdentity` has it.
 	public func needsSession(as own: IdentityDescriptor) -> Bool {
-		guard let active = sessions.first(where: { $0.id == activeSessionID }) else {
-			return true
-		}
-		return active.session.ownSeat.descriptor.lineageID != own.lineageID
+		guard let activeSession else { return true }
+		let seated = activeSession.session.ownSeat.descriptor
+		return seated.lineageID != own.lineageID
+			|| (activeSession.unansweredGrant != nil && seated.depth < own.depth)
 	}
 
 	/// Returns whether this member's leaf in the active session is certified by the key of `own`. It is
@@ -131,7 +131,11 @@ extension Conversation {
 	/// A new KeyPackage without a succession isn't enough against such a holder, who can then go on
 	/// founding sessions as this member (spec section 14.9).
 	public func presents(_ own: IdentityDescriptor) -> Bool {
-		false
+		activeSession?.session.ownSeat.descriptor == own
+	}
+
+	private var activeSession: PooledSession<Group>? {
+		sessions.first { $0.id == activeSessionID }
 	}
 
 	/// Founds a session with the peer's current KeyPackage, which becomes the active one, and adds
@@ -180,6 +184,12 @@ extension Conversation {
 			from: own, to: keyPackage, readAt: records.readAt, introducing: introduction
 		)
 		guard let (session, welcome) = founded else { throw ConversationError.invalidLeaf }
+		let outdated = next.sessions.filter {
+			let seated = $0.session.ownSeat.descriptor
+			return seated.lineageID != own.descriptor.lineageID
+				|| seated.depth < own.descriptor.depth
+		}.map(\.id)
+		next.deliveries.removeAll { $0.foundedSessionID.map(outdated.contains) == true }
 		next.add(session, introducing: introduction.standingGrant, now: now)
 		next.deliveries.append(
 			.welcome(welcome, through: next.grants.heldStandingGrant(from: peerIndex)))

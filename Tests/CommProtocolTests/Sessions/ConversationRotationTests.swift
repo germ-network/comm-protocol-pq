@@ -262,42 +262,209 @@ struct ConversationRotationTests {
 		"A session that the peer hasn't answered is founded again after a succession, and what was sent in the earlier one turns out not delivered"
 	)
 	func foundsUnansweredSessionAgain() throws {
-		Issue.record("unimplemented")
+		var (alice, bob) = try makeStrangers()
+		let first = try #require(try alice.start(with: bob, saying: "one"))
+		let second = try alice.say("two")
+		try alice.deliver(to: &bob)
+		#expect(bob.chat.heldBodies.count == 1)
+		try bob.refresh(from: alice)
+
+		try alice.succeed(seed: 3)
+		let successor = alice.member.identity
+		#expect(alice.needsSession)
+		let before = alice
+		#expect(throws: ConversationError.noSession) {
+			try alice.say("three", as: successor)
+		}
+		#expect(try alice.chat.snapshot == before.chat.snapshot)
+
+		// Bob may have accepted, so without the new key what was sent can go on.
+		var other = alice
+		try other.say("three")
+		#expect(other.chat.deliveries.count == 1)
+
+		let third = try #require(
+			try alice.start(with: bob, saying: "three", at: midnight + 1))
+		#expect(!alice.needsSession)
+		try alice.say("four", as: successor, at: midnight + 1)
+		try alice.deliver(to: &bob, at: midnight + 1)
+		#expect(alice.chat.deliveries.isEmpty)
+		#expect(bob.chat.welcomes.count == 2)
+		var isIn = try bob.accept(from: alice, at: midnight + 1)
+		#expect(!isIn)
+		isIn = try bob.accept(from: alice, at: midnight + 1)
+		#expect(isIn)
+		#expect(bob.chat.texts == ["four", "three"])
+		#expect(bob.chat.stalledSince == nil)
+
+		#expect(alice.chat.deliveryState(of: first) == .sent)
+		try bob.say("Hi", at: midnight + 1)
+		try bob.deliver(to: &alice, at: midnight + 1)
+		#expect(
+			[first, second, third].map(alice.chat.deliveryState) == [
+				.notDelivered, .notDelivered, .delivered,
+			])
+		#expect(alice.chat.deliveries.isEmpty)
 	}
 
 	@Test(
 		"A session that the peer has answered is not founded again, and presents the key with its next message"
 	)
 	func keepsAnsweredSession() throws {
-		Issue.record("unimplemented")
+		var (alice, bob) = try makeAcquaintances()
+		let first = alice.member.identity.descriptor
+		#expect(alice.chat.presents(first))
+		try alice.succeed(seed: 3)
+		let successor = alice.member.identity
+		#expect(!alice.needsSession)
+		#expect(!alice.chat.presents(successor.descriptor))
+		try alice.say("one", as: successor)
+		#expect(alice.chat.presents(successor.descriptor))
+		#expect(!alice.chat.presents(first))
+		#expect(!alice.needsSession)
+
+		// Nor is one that this member accepted, though the founder has said nothing in it.
+		try bob.refresh(from: alice)
+		try alice.start(joinedBy: &bob)
+		try bob.succeed(seed: 4)
+		#expect(!bob.needsSession)
+		try bob.say("two", as: bob.member.identity)
+		#expect(bob.chat.presents(bob.member.identity.descriptor))
 	}
 
 	@Test(
 		"If the peer accepted before the succession, its late answer arrives, nothing is lost, and the next message takes the key up there"
 	)
 	func takesLateAnswer() throws {
-		Issue.record("unimplemented")
+		var (alice, bob) = try makeStrangers()
+		let first = try #require(try alice.start(with: bob, saying: "one"))
+		let earlier = alice.chat.activeSessionID
+		try alice.deliver(to: &bob)
+		try bob.accept(from: alice)
+		try bob.say("Hi")
+
+		try alice.succeed(seed: 3)
+		let successor = alice.member.identity
+		let second = try #require(try alice.start(with: bob, saying: "two"))
+		#expect(alice.chat.presents(successor.descriptor))
+		try bob.deliver(to: &alice)
+		#expect(alice.chat.texts == ["Hi", "one", "two"])
+		#expect(alice.chat.deliveryState(of: first) == .delivered)
+		#expect(alice.chat.activeSessionID == earlier)
+		#expect(!alice.chat.presents(successor.descriptor))
+		#expect(!alice.needsSession)
+
+		let third = try alice.say("three", as: successor)
+		#expect(alice.chat.activeSessionID == earlier)
+		#expect(alice.chat.presents(successor.descriptor))
+		try alice.deliver(to: &bob)
+		let isIn = try bob.accept(from: alice)
+		#expect(isIn)
+		#expect(bob.chat.texts == ["Hi", "one", "three", "two"])
+		#expect(bob.chat.heldBodies.isEmpty)
+		try bob.say("four")
+		try bob.deliver(to: &alice)
+		#expect(alice.chat.texts == ["Hi", "four", "one", "three", "two"])
+		#expect(
+			[first, second, third].map(alice.chat.deliveryState) == [
+				.delivered, .delivered, .delivered,
+			])
 	}
 
 	@Test(
 		"Founding again withdraws the Welcomes of the earlier key that are still to be delivered, and no others"
 	)
 	func withdrawsEarlierWelcomes() throws {
-		Issue.record("unimplemented")
+		/// Returns the ids of the sessions whose Welcomes `side` has yet to deliver.
+		func waiting(_ side: Side) -> [Data?] {
+			side.chat.deliveries.filter { $0.body == nil }.map(\.foundedSessionID)
+		}
+
+		var (alice, bob) = try makeStrangers()
+		try alice.start(with: bob)
+		try alice.say("one")
+		try alice.start(with: bob)
+		// One made with the same identity key can still be accepted.
+		#expect(waiting(alice) == alice.chat.sessions.map(\.id))
+		let earlier = alice
+		try alice.succeed(seed: 3)
+		try alice.start(with: bob)
+		#expect(waiting(alice) == [alice.chat.activeSessionID])
+		#expect(alice.chat.deliveries.compactMap(\.body).count == 1)
+		#expect(alice.chat.sessions.count == 3)
+
+		// A KeyPackage read too early withdraws nothing newer.
+		let newer = alice.chat.activeSessionID
+		let stale = earlier.member.published
+		try alice.chat.startSession(
+			with: bob.records(), from: stale, drawingOn: &alice.pool,
+			by: alice.scheme(reading: bob), now: midnight)
+		#expect(waiting(alice) == [newer, alice.chat.activeSessionID])
+		try alice.start(with: bob)
+		#expect(waiting(alice) == [newer, alice.chat.activeSessionID])
+		#expect(!alice.chat.needsSession(as: stale.descriptor))
+
+		// A new lineage starts at a lower depth.
+		try alice.startLineage(seed: 4, standingGrant: 203)
+		try alice.start(with: bob)
+		#expect(waiting(alice) == [alice.chat.activeSessionID])
+
+		// One that throws withdraws nothing.
+		try alice.succeed(seed: 5)
+		alice.pool = GrantPool(relay: alice.member.published.relay)
+		let before = alice
+		#expect(throws: ConversationError.noGrants) { try alice.start(with: bob) }
+		#expect(try alice.chat.snapshot == before.chat.snapshot)
 	}
 
 	@Test(
 		"A new session presents the new key at once though the peer is silent"
 	)
 	func presentsKeyWithoutTurn() throws {
-		Issue.record("unimplemented")
+		var (alice, bob) = try makeAcquaintances()
+		try alice.succeed(seed: 3)
+		let successor = alice.member.identity
+		alice.chat.sessions[0].session.group.isOwnTurn = false
+		try alice.say("one", as: successor)
+		#expect(!alice.chat.presents(successor.descriptor))
+		#expect(!alice.needsSession)
+
+		try alice.start(with: bob)
+		#expect(alice.chat.presents(successor.descriptor))
+		try alice.say("two", as: successor)
+		try alice.deliver(to: &bob)
+		let isIn = try bob.accept(from: alice)
+		#expect(isIn)
+		#expect(bob.chat.texts == ["Hi", "one", "two"])
+		#expect(
+			bob.chat.sessions.last?.session.peerSeat.descriptor == successor.descriptor)
+		#expect(bob.chat.activeSessionID == alice.chat.activeSessionID)
+
+		let (stranger, _) = try makeStrangers()
+		#expect(!stranger.chat.presents(stranger.member.identity.descriptor))
 	}
 
 	@Test(
 		"After only the KeyPackage is replaced, an unanswered session needs no founding again, and its Welcome can be accepted"
 	)
 	func keepsSessionOfReplacedKeyPackage() throws {
-		Issue.record("unimplemented")
+		var (alice, bob) = try makeStrangers()
+		try alice.start(with: bob, saying: "one")
+		let replaced = try #require(ReplacedKeyPackageRecord(alice.member.record))
+		try alice.replaceKeyPackage()
+		#expect(!alice.needsSession)
+		#expect(alice.chat.presents(alice.member.identity.descriptor))
+		try alice.say("two", as: alice.member.identity)
+		try alice.deliver(to: &bob)
+
+		var records = alice.records()
+		records.replacedKeyPackages = [replaced]
+		let isIn = bob.chat.accept(
+			try #require(bob.chat.welcomes.first), isAdmitted: true, with: records,
+			as: [bob.member.identity.descriptor], by: bob.scheme(reading: alice),
+			now: midnight)
+		#expect(isIn)
+		#expect(bob.chat.texts == ["one", "two"])
 	}
 }
 
