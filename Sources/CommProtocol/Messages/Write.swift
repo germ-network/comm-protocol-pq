@@ -1,7 +1,7 @@
 import Foundation
 
 /// Names a write to a message by its cohort, sender and content.
-struct MessageRef: Hashable, Sendable {
+public struct MessageRef: Hashable, Sendable {
 	/// The reference as it is carried: the number of the hash, which is 1, then the digest.
 	let bytes: Data
 
@@ -19,7 +19,7 @@ struct MessageRef: Hashable, Sendable {
 
 /// Encodes as a byte string.
 extension MessageRef: Codable {
-	init(from decoder: any Decoder) throws {
+	public init(from decoder: any Decoder) throws {
 		guard let reference = Self(try decoder.byteString()) else {
 			throw DecodingError.dataCorrupted(
 				.init(
@@ -29,20 +29,22 @@ extension MessageRef: Codable {
 		self = reference
 	}
 
-	func encode(to encoder: any Encoder) throws {
+	public func encode(to encoder: any Encoder) throws {
 		var container = encoder.singleValueContainer()
 		try container.encode(bytes)
 	}
 }
 
 /// A content as one member of a cohort wrote it, with its place among that member's writes.
-struct Write: Codable, Hashable, Sendable {
+public struct Write: Codable, Hashable, Sendable {
 	/// Who wrote it, as the session authenticates.
-	let author: DID
+	public let author: DID
 	/// What it wrote.
-	let content: Content
+	public let content: Content
 	/// What later writes, replies and reactions name it by.
-	let reference: MessageRef
+	public let reference: MessageRef
+	/// The thread its frame was labelled with, or `nil` for the cohort's default thread.
+	public let thread: ThreadID?
 	/// The place of the frame's view among the views of the author's streams.
 	let viewOrdinal: UInt64
 	/// The frame's number in that stream.
@@ -60,13 +62,16 @@ struct Write: Codable, Hashable, Sendable {
 	///     `StreamBook.receive`. If that is `nil`, ignore the content. For this member's own
 	///     frames, the number of lineages it sent to the cohort under before the current one.
 	///   - seq: The frame's number.
-	init(_ encoded: Data, by author: DID, in cohort: Cohort, viewOrdinal: UInt64, seq: UInt64)
-		throws
-	{
+	///   - thread: The frame's thread.
+	init(
+		_ encoded: Data, by author: DID, in cohort: Cohort, viewOrdinal: UInt64,
+		seq: UInt64, thread: ThreadID? = nil
+	) throws {
 		content = try StrictCBOR.decode(Content.self, from: encoded)
 		self.author = author
 		self.viewOrdinal = viewOrdinal
 		self.seq = seq
+		self.thread = thread
 		// "The hash is fixed by the content format, not by the sender's identity-key suite".
 		reference = MessageRef(
 			digest: ProtocolSuite.suite1.hash(
@@ -85,7 +90,7 @@ extension Write: Comparable {
 	/// "Writes to a slot are ordered by (lineage order, `seq`)". A change of lineage always starts
 	/// a new view, so views are in lineage order. Two frames can carry one `seq`; then the greater
 	/// reference is the later, so that every receiver settles on the same one.
-	static func < (lhs: Write, rhs: Write) -> Bool {
+	public static func < (lhs: Write, rhs: Write) -> Bool {
 		if lhs.viewOrdinal != rhs.viewOrdinal { return lhs.viewOrdinal < rhs.viewOrdinal }
 		if lhs.seq != rhs.seq { return lhs.seq < rhs.seq }
 		return lhs.reference.bytes.lexicographicallyPrecedes(rhs.reference.bytes)

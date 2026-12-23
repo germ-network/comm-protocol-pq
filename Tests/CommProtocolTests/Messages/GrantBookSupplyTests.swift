@@ -192,4 +192,14 @@ struct GrantBookSupplyTests {
 		pool.add(grants(101...120, host: "b"))
 		#expect(book.topUp(from: &pool, now: midnight, target: 6) == [:])
 	}
+
+	@Test("With a minimum, a member with a full supply is given that many more")
+	func givesMinimum() {
+		Issue.record("unimplemented")
+	}
+
+	@Test("A key given is known until its delivery can't be at the relay any more")
+	func knowsGivenKeys() {
+		Issue.record("unimplemented")
+	}
 }
