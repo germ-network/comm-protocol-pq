@@ -108,7 +108,11 @@ extension Conversation {
 	/// section 8.1). What was sent there is probably lost. The peer's acknowledgements in the new
 	/// session tell so, and only the user sends it again.
 	///
-	/// After a succession, ask each conversation, and start a session in those where it is true.
+	/// After a succession, start a session where this is true for the new descriptor and false for an
+	/// earlier one of the lineage. Where it is true for all of them there is no session to replace: the
+	/// user may have declined the peer, for example.
+	///
+	/// It is true for a descriptor of a new lineage too. Then call `startLineage` first.
 	///
 	/// - Parameter own: This member's current descriptor, as `OwnIdentity` has it.
 	public func needsSession(as own: IdentityDescriptor) -> Bool {
@@ -118,13 +122,15 @@ extension Conversation {
 			|| (activeSession.unansweredGrant != nil && seated.depth < own.depth)
 	}
 
-	/// Returns whether this member's leaf in the active session is certified by the key of `own`. It is
-	/// `false` if there is no active session.
+	/// Returns whether this member's leaf in the active session is certified by the key of `own`.
 	///
-	/// After a routine succession, leave a conversation where it is `false` as it is, unless `needsSession(as:)`
-	/// is `true`: `send` takes the key up. That waits for this member's turn and for something to send.
+	/// It is `false` if there is no active session.
+	///
+	/// After a routine succession, do nothing where it is `false`, unless `needsSession(as:)` is
+	/// `true`: `send` takes the key up. That waits for this member's turn and for something to send.
 	/// So if someone else may hold this member's keys, start a session in each conversation where this
-	/// is `false`, once the new key record is read.
+	/// is `false`, once the new key record is read. Leave out those without a session to replace, where
+	/// `needsSession(as:)` is `true` for every earlier descriptor too.
 	///
 	/// The earlier sessions keep the old leaf, and still receive until they are out of use. If the peer
 	/// writes in one it becomes active again, and this is `false` until `send` takes the key up there.
