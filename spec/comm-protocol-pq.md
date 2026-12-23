@@ -180,7 +180,7 @@ Write:
 ```
 
 - **Identity keys** (Sections 4 and 5). A user holds one current IdentityDescriptor per
-  DID, in a lineage. Its key signs a LeafCredential for each leaf key, per context.
+  DID, in a lineage. Its key signs each leaf's LeafCredential, per context.
 - **Key directory** (Sections 6 and 7). The user's repository publishes the current
   IdentityDescriptor with its recent successions, a last-resort KeyPackage with the user's
   relay, and contact policy. Readers read it through key monitors, keep a pin per DID, and
@@ -1607,8 +1607,9 @@ A user rotates at three tiers:
 
 - **Identity key.** A succession (Section 5.2) replaces the identity key and changes the
   user's IdentityDescriptorRef in every context.
-- **Leaf.** Each context has its own leaf and signing key (Section 8.4). A leaf rotates
-  by a commit in that context, without changing the identity key.
+- **Leaf.** Each session has its own leaf, with its own signing key once the leaf has
+  changed the key it joined with (Section 8.1). A leaf rotates by a commit in that session,
+  without changing the identity key.
 - **Encryption keys.** HPKE keys change with every commit, as MLS provides.
 
 The published KeyPackage (Section 6.1.3) is replaced on its own schedule.
@@ -1940,8 +1941,10 @@ group's required capabilities (Section 8.4).
   reveals nothing beyond when the grant was registered; batch minting (Sections 10.1,
   10.4) keeps registration times from revealing which delivery they answer.
 - **Peers** see a user's IdentityDescriptorRef in every context, which links contexts for
-  them by design. Leaf keys and credentials differ per context. The published KeyPackage
-  is shared by every initiator until replaced.
+  them by design. The published KeyPackage is shared by every initiator until replaced,
+  and a 1:1 leaf keeps its KeyPackage's credential (Section 8.1), so the 1:1 sessions
+  joined through one KeyPackage present the same credential. Leaf keys differ per session
+  once each leaf has changed the key it joined with.
 - **Rotation.** Successions of identity keys are visible to every peer and in the
   repository. The burst of rotations after a device removal is visible by timing.
 - **A member who reads but never writes** sends no grants. Its peers reach it through its
