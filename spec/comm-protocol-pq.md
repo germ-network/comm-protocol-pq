@@ -1043,7 +1043,8 @@ members take turns making commits with an UpdatePath.
 - A leaf keeps its KeyPackage's `prejoin` credential, byte-identical, when a commit
   changes its leaf key. The new leaf key is bound by the framing signature under the leaf's
   current key ([SLIM] Section 9.4), so the credential certifies the leaf's chain root: the
-  key the leaf held when it entered the group. A first commit carries no new credential.
+  key the leaf held when it entered the group. A first commit needs no new credential, but may
+  carry one.
 - A member that takes up a new descriptor, whether or not its key is new, presents a new
   `2p_mls(group_id)` credential, which certifies the leaf's new key directly (Section 11.2).
   Any change of credential certifies the leaf's key directly; only an unchanged credential
