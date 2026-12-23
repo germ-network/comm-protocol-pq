@@ -1340,14 +1340,19 @@ lineage `L_S`, a receiver:
 
 When a peer's identity key changes discontinuously and the receiver accepts the change, the
 receiver closes the old stream, counts its holes as lost, and starts a new view of that
-peer's stream. If the new descriptor claims the same lineage, the sender may not know that
-this receiver judged the change discontinuous, and continues its numbering. The receiver
-then opens a new, empty view of stream `(C, L_S)`, which takes frames only from sessions
-formed with the new descriptor or a later one, whatever `seq` they start at, and never from
-an old session whose seat moved to it. The new view starts empty, so the receiver's
-acknowledgements (Section 9.3) mark every earlier frame within the window as missing, and
-confirm nothing it took only under the earlier descriptor. An earlier frame that still arrives
-from a session the view takes is recorded like any other.
+peer's stream. The holes are the numbers it lacks below the highest it took: from 1 or, in a
+view opened within a lineage, from the lowest it took, since the view before may have taken
+the earlier ones. The count is the receiver's own, for its user. For the sender, only a
+missing mark makes a frame lost (Section 9.3).
+
+If the new descriptor claims the same lineage, the sender may not know that this receiver
+judged the change discontinuous, and continues its numbering. The receiver then opens a new,
+empty view of stream `(C, L_S)`, which takes frames only from sessions formed with the new
+descriptor or a later one, whatever `seq` they start at, and never from an old session whose
+seat moved to it. The new view starts empty, so the receiver's acknowledgements (Section
+9.3) mark every earlier frame within the window as missing, and confirm nothing it took only
+under the earlier descriptor. An earlier frame that still arrives from a session the view
+takes is recorded like any other.
 
 **Frames outside the view.** After a discontinuous change, a frame from a session formed
 with an earlier descriptor is outside the current view. A receiver MUST NOT process the
