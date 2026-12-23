@@ -92,6 +92,14 @@ public struct Conversation<Group: SessionGroup>: Codable, Sendable {
 		sent = SentStream(ownIndex: ownIndex, lineage: own.lineageID)
 	}
 
+	/// Makes the session with that id the active one, or none.
+	mutating func activate(_ id: Data?, now: Date) {
+		if let index = sessions.firstIndex(where: { $0.id == activeSessionID }) {
+			sessions[index].lastUsedAt = now
+		}
+		activeSessionID = id
+	}
+
 	var cohort: Cohort { Cohort([own, peer]) }
 	var peerIndex: UInt64 { cohort.index(of: peer)! }
 }

@@ -139,7 +139,10 @@ extension Conversation {
 	///
 	/// A body with an invalid commit is discarded, and its session stays as it was.
 	private mutating func take(_ body: Data, now: Date) -> Bool {
-		for index in sessions.indices {
+		let activeFirst = sessions.indices.sorted {
+			sessions[$0].id == activeSessionID && sessions[$1].id != activeSessionID
+		}
+		for index in activeFirst {
 			var session = sessions[index].session
 			guard let opened = try? session.group.unprotect(body) else { continue }
 			if let leaf = opened.committedLeaf {
@@ -154,25 +157,30 @@ extension Conversation {
 				}
 			}
 			sessions[index].session = session
+			sessions[index].lastUsedAt = now
 			if let standingGrant = sessions[index].unansweredGrant {
 				grants.recordJoin(by: peerIndex, introducedWith: standingGrant)
 				sessions[index].unansweredGrant = nil
+				let id = sessions[index].id
+				deliveries.removeAll { $0.foundedSessionID == id }
 			}
 			takenBodies[Self.digest(of: body)] = now
 			if let frame = opened.frame {
-				takeFrame(frame, in: sessions[index])
+				takeFrame(frame, in: sessions[index], now: now)
 			}
 			return true
 		}
 		return false
 	}
 
-	private mutating func takeFrame(_ encoded: Data, in pooled: PooledSession<Group>) {
+	private mutating func takeFrame(
+		_ encoded: Data, in pooled: PooledSession<Group>, now: Date
+	) {
 		guard let frame = try? StrictCBOR.decode(CohortEnvelope.self, from: encoded) else {
 			return
 		}
 		let sender = pooled.session.peer
-		guard received.receive(frame.seq, from: sender) != nil else { return }
+		guard let receipt = received.receive(frame.seq, from: sender) else { return }
 		let outcome = sent.apply(
 			frame.acks, from: sender,
 			ownLineage: pooled.session.ownSeat.descriptor.lineageID)
@@ -187,6 +195,9 @@ extension Conversation {
 		if let standingGrant = frame.standingGrant {
 			grants.receive(
 				standingGrant: standingGrant, from: peerIndex, inFrame: frame.seq)
+		}
+		if receipt.isHighest {
+			activate(pooled.id, now: now)
 		}
 
 		guard let content = frame.content,
@@ -225,5 +236,28 @@ extension Conversation {
 		let start = now - Retention.absenceHorizon
 		takenBodies = takenBodies.filter { $0.value > start }
 		grants.forgetExpiredGrants(now: now)
+
+		let late = deliveries.filter { $0.isLate(at: now) }
+		deliveries.removeAll(where: late.contains)
+		if late.contains(where: { $0.foundedSessionID == activeSessionID }) {
+			activate(nil, now: now)
+		}
+		sessions.removeAll { $0.id != activeSessionID && $0.lastUsedAt <= start }
+	}
+}
+
+extension Delivery {
+	/// The id of the session that a Welcome is to, or `nil` for a message.
+	fileprivate var foundedSessionID: Data? {
+		if case .welcome(let welcome, _) = self { welcome.groupID } else { nil }
+	}
+
+	/// Whether it is a Welcome that may not be delivered any more.
+	fileprivate func isLate(at now: Date) -> Bool {
+		if case .welcome(let welcome, _) = self {
+			welcome.deliverableBody(at: now) == nil
+		} else {
+			false
+		}
 	}
 }

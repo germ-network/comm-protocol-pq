@@ -156,7 +156,7 @@ extension Conversation {
 			session: session, formedAt: now, lastUsedAt: now,
 			unansweredGrant: standingGrant)
 		sessions.append(pooled)
-		activeSessionID = pooled.id
+		activate(pooled.id, now: now)
 	}
 
 	/// Disposes of a pending Welcome that the user doesn't want.
