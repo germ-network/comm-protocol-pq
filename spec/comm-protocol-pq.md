@@ -974,9 +974,11 @@ discontinuous change, unless a key monitor still has the hop (Section 5.3).
 **Carrying relationships over.** A relationship on the predecessor protocol moves to this
 one when either side delivers a Welcome to a mailbox grant it received over the
 predecessor protocol. That grant bypasses the DID mailbox and contact policy, as a
-standing grant would (Section 10.4). The new lineage is rooted at the declaration key the
-peer already holds, so the peer sees a continuous change (Section 7.2). If both sides
-start at once, the two sessions join the cohort's pool (Section 8.5).
+standing grant would (Section 10.4). The messages that follow the Welcome don't: they take the
+DID mailbox until the peer has given grants (Section 10.2), so the peer's contact policy
+applies to them. The new lineage is rooted at the declaration key the peer already holds, so
+the peer sees a continuous change (Section 7.2). If both sides start at once, the two
+sessions join the cohort's pool (Section 8.5).
 
 ### 7.4. Validity of Classical Keys
 
