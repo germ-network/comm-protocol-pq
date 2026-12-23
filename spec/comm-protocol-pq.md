@@ -555,8 +555,8 @@ lets readers that were offline link their pin to the current descriptor.
 
 | Field | Type | Content |
 |---|---|---|
-| `keyPackage` | bytes | a SlimMLS KeyPackage [SLIM] whose leaf credential is in the `prejoin` context |
-| `objects` | array of bytes | the large objects the KeyPackage references, inline |
+| `keyPackage` | bytes | an MLSMessage with a SlimMLS KeyPackage ([SLIM] Sections 7 and 11) whose leaf credential is in the `prejoin` context |
+| `objects` | array of bytes | the large objects the KeyPackage references, each in the TLS encoding that its reference hashes ([SLIM] Section 4), in any order |
 | `relay` | string | hostname of the account's messaging relay (Section 10) |
 | `counter` | integer | the KeyPackage-record counter: increases with every KeyPackage-record write in this lineage, shared across suites; at most 2^53 − 1 |
 | `sigV1` | bytes | the identity-key signature below |
@@ -570,7 +570,8 @@ sigV1 = Sign(sk, "comm-protocol/key-package-record/1";
 `IdentityDescriptorRef` is that of the key record's descriptor for the same suite. The
 record has no `did` field: `did` is the DID of the repository the record was read from.
 The large objects are covered through `SlimKeyPackageRef`, whose resolution checks them by
-hash. `relay` is signed with the KeyPackage because an initiator uses the two together.
+hash. A reader finds each by its hash, and ignores an entry that nothing references. `relay`
+is signed with the KeyPackage because an initiator uses the two together.
 
 The KeyPackage is a last-resort KeyPackage, used by every initiator until replaced.
 
