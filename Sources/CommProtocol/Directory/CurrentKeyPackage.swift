@@ -33,6 +33,72 @@ extension KeyRecordReading {
 		from records: [VerifiedRecord<KeyPackageRecord>],
 		validatedBy validator: some KeyPackageValidating
 	) -> CurrentKeyPackage? {
-		fatalError("unimplemented")
+		guard var pin = usablePin else { return nil }
+		// Of two records with one counter, which one is read must not depend on their order.
+		let newestFirst = records.filter(pin.allows).sorted {
+			($0.record.counter, $0.revision, $0.cid)
+				> ($1.record.counter, $1.revision, $1.cid)
+		}
+		for verified in newestFirst {
+			guard
+				let keyPackage = CurrentKeyPackage(
+					verified, of: pin.descriptor, validatedBy: validator)
+			else { continue }
+			pin.keyPackageRecord = .init(
+				counter: verified.record.counter, cid: verified.cid)
+			pin.formatVersion = verified.record.formatVersion
+			if case .discontinuous = self {
+				self = .discontinuous(pin)
+			} else {
+				self = .accepted(pin)
+			}
+			return keyPackage
+		}
+		return nil
 	}
+
+	/// The pin that this reading gives, or `nil` while which key is current is open.
+	var usablePin: Pin? {
+		switch self {
+		case .accepted(let pin), .discontinuous(let pin): pin
+		case .unendorsed, .stale: nil
+		}
+	}
+}
+
+extension CurrentKeyPackage {
+	/// Reads a record under the current key of its DID, or returns `nil` if it is invalid.
+	///
+	/// The caller compares it with the pin.
+	fileprivate init?(
+		_ verified: VerifiedRecord<KeyPackageRecord>, of descriptor: IdentityDescriptor,
+		validatedBy validator: some KeyPackageValidating
+	) {
+		let record = verified.record
+		guard verified.repository == descriptor.claim.did,
+			verified.path == .keyPackage(descriptor.key.suite),
+			let contents = validator.validatedContents(
+				of: record.keyPackage, resolvingFrom: record.objects),
+			record.isValid(under: descriptor, reference: contents.reference),
+			let credential = contents.prejoinCredential,
+			credential.isSigned(by: descriptor, for: contents.leafKey)
+		else { return nil }
+		self.init(descriptor: descriptor, reference: contents.reference, record: record)
+	}
+}
+
+extension Pin {
+	/// Returns whether a KeyPackage record is neither a replay nor a downgrade to this pin.
+	fileprivate func allows(_ verified: VerifiedRecord<KeyPackageRecord>) -> Bool {
+		let counter = verified.record.counter
+		let isReplay = keyPackageRecord.map {
+			counter <= $0.counter && $0 != .init(counter: counter, cid: verified.cid)
+		}
+		return isReplay != true && verified.record.formatVersion >= formatVersion
+	}
+}
+
+extension KeyPackageRecord {
+	/// The highest version that the record has a signature for, or 0 if it has none.
+	fileprivate var formatVersion: UInt16 { signatures.keys.max() ?? 0 }
 }

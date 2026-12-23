@@ -49,3 +49,27 @@ public struct KeyPackageContents: Sendable {
 		self.leafKey = leafKey
 	}
 }
+
+/// `MLS_192_MLKEM768_AES256GCM_SHA384_MLDSA65`, the only ciphersuite of spec section 8.3.
+private let sessionCipherSuite: UInt16 = 0x0021
+
+extension KeyPackageContents {
+	/// The leaf's credential, or `nil` unless a session can use the KeyPackage: its lifetime is
+	/// unlimited, its ciphersuite is a session's, and the credential is well formed, in the
+	/// `prejoin` context, for a leaf key of that ciphersuite, and of the type of its suite, which
+	/// the leaf supports.
+	///
+	/// Which descriptor the credential names, and whether its key signed it, is not checked.
+	var prejoinCredential: LeafCredential? {
+		guard notBefore == 0, notAfter == .max, cipherSuite == sessionCipherSuite,
+			let credential = try? StrictCBOR.decodeCanonical(
+				LeafCredential.self, from: credential),
+			credential.context == .prejoin,
+			// The ciphersuite sets the algorithm of the leaf key.
+			credential.leafKeyScheme == SignatureScheme.mldsa65.rawValue,
+			credentialType == credential.descriptor.suite.credentialType,
+			supportedCredentialTypes.contains(credentialType)
+		else { return nil }
+		return credential
+	}
+}
