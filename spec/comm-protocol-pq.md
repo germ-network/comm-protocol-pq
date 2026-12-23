@@ -280,8 +280,9 @@ with `s` the suite of the signing identity key.
   an `A` of small order, and uses the cofactorless equation `[S]B = R + [k]A`, so that
   every verifier reaches the same answer.
 
-MLS's own signatures (leaf nodes, KeyPackages, framed content) are unchanged and use
-`SignWithLabel` as [RFC9420] defines.
+MLS's own signatures (leaf nodes, KeyPackages, framed content) use `SignWithLabel` as
+[RFC9420] defines. They are unchanged, except that an application message in a 1:1 session
+has none (Section 8.1).
 
 ## 5. Identity Keys and Descriptors
 
@@ -944,13 +945,15 @@ members take turns making commits with an UpdatePath.
   it.
 - A member commits only in its turn, so it cannot rotate while the peer is silent; the
   remedy is a new session.
+- Application messages are not signed, a departure from [SLIM] Section 9.2. Only the two
+  members can derive an epoch's keys, so a message that a member did not send came from
+  its peer. Section 14.10 gives the cost.
 
 Before a member's first commit, a holder of its KeyPackage private keys who lacks its
 identity key can make that first commit onto a key of its own. Taking up a new identity key
 is the remedy.
 
 [ONE2ONE] specifies the scheme. Where the two differ, this document prevails.
-An application message keeps its framing signature (Section 4.1), which [ONE2ONE] drops.
 
 This document relies on these parts of [ONE2ONE]:
 
@@ -1941,6 +1944,15 @@ protocol limits both in these places:
   nothing limits how long a sender takes.
 - **Device removal.** A removed device keeps what it held until each context rotates
   (Section 14.9).
+- **Unsigned 1:1 application messages.** The epoch's keys alone authenticate a 1:1
+  application message (Section 8.1), so whoever holds an epoch's secrets can send frames in
+  it as either member. A forged frame carries more than content: acknowledgements that mark
+  lost messages delivered, grants and a standing grant that redirect or cut off replies
+  (Section 10.1), and a `seq` that moves the receiver's active session (Section 8.5). With
+  signed messages, a holder of one member's state could send only as that member. The
+  exposure lasts until the session heals, and a session no longer used to send never does:
+  it stays forgeable until it is dropped. Neither member can prove to a third party what
+  the other sent.
 
 Grants and standing grants (Section 10) have neither property by design. They only admit
 messages to a mailbox and forge nothing. A removed device keeps those it holds, and can
