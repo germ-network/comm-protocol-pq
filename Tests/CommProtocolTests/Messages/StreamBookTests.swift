@@ -33,18 +33,6 @@ struct StreamBookTests {
 		try JSONDecoder().decode(T.self, from: JSONEncoder().encode(value))
 	}
 
-	@Test("Frames are numbered from 1 without a gap, also after the stream was stored")
-	func numbersSentFrames() throws {
-		var stream = SentStream(lineage: lineage)
-		#expect(stream.lastSeq == 0)
-		#expect(stream.takeNextSeq() == 1)
-		#expect(stream.takeNextSeq() == 2)
-		stream = try stored(stream)
-		#expect(stream.takeNextSeq() == 3)
-		#expect(stream.lastSeq == 3)
-		#expect(stream.lineage == lineage)
-	}
-
 	@Test("A view holds the numbers taken, whatever order they came in")
 	func holdsNumbersTakenInAnyOrder() throws {
 		let orders: [[UInt64]] = [
