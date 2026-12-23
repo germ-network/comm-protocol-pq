@@ -1908,9 +1908,11 @@ A triggered rotation completes only as each context takes up the new leaf (Secti
 
 ### 11.4. Pacing
 
-An owner SHOULD rotate leaves, the published KeyPackage and the identity key on randomized
-schedules, with a floor on the interval for each, so that routine and triggered rotations
-look alike to peers and to the repository. The schedules are the owner's choice.
+An owner SHOULD rotate the published KeyPackage, the identity key and its leaves in bundles on
+randomized schedules, with a floor on the interval for each, so that routine and triggered
+rotations look alike to peers and to the repository. The schedules are the owner's choice. A
+leaf in a 1:1 session has none: it moves only with a commit in the member's turn (Section
+8.1), and moving it with every such commit is enough.
 
 ### 11.5. What Peers See
 
