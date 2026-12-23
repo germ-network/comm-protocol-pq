@@ -273,7 +273,8 @@ An identity-key signature under label `L` is:
 Sign(sk, L; x_1, …, x_n) = SigAlg.Sign(sk, M),   M = Hash_s(L; x_1, …, x_n)
 ```
 
-with `s` the suite of the signing identity key.
+with `s` the suite of the signing identity key. Under suite 0 the message is not `M` alone,
+but `M` after a prefix (below).
 
 - For ML-DSA, `M` is the message to pure ML-DSA (not HashML-DSA) [FIPS204], signed with
   the context string `utf8("comm-protocol/1")`. This keeps these signatures apart from
