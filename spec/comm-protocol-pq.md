@@ -1844,6 +1844,10 @@ session without the DID mailbox.
   recipient's Welcome replay cache (Section 8) discards a repeated Welcome; the relay does
   not.
 - It is the fallback when all of a sender's grants for a member have expired.
+- A member that accepts a discontinuous change of an issuer's identity key drops every grant
+  and the standing grant it holds from that issuer: the issuer may have lost the state that
+  says which mailboxes are its own. The next Welcome and messages take the DID mailbox until
+  the issuer gives new grants, so the issuer's contact policy applies to them.
 
 ### 10.5. Large Objects
 
