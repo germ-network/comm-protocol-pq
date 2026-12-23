@@ -1475,7 +1475,8 @@ keeps a reference from resolving against a copy re-posted in another cohort.
 The hash is fixed by the content format, not by the sender's identity-key suite, so a
 reference stays the same across a suite migration. The `u16` prefix names the hash, as an
 IdentityDescriptorRef's does: `1` is SequenceHash over SHA-256 (`Hash_1`, Section 4), the
-only value for this content format.
+only value for this content format. A MessageRef is therefore 34 bytes. A receiver ignores a
+write whose `inReplyTo` or `replaces` holds anything else.
 
 | Type | Media | Body fields |
 |---|---|---|
@@ -1484,7 +1485,8 @@ only value for this content format.
 | 3 | `audio/ogg; codecs=opus` [RFC7845] | external, params |
 
 Receivers MUST accept types 1 and 2. A receiver that can't render a body shows
-`fallback`. A receiver treats an unknown `disposition` as 1 (render). A type-3 Body
+`fallback`. That includes a type 1 or 2 Body without `content`, or with `content` that is not
+UTF-8. A receiver treats an unknown `disposition` as 1 (render). A type-3 Body
 carries `external` and no `content`; a receiver ignores a write whose type-3 Body has
 `content` or lacks `external`, and still processes the frame's `seq` and `acks`. Mentions
 are carried inside type 2 Markdown.
@@ -1501,6 +1503,8 @@ Every Content writes one slot's full current state:
 | Remove a reaction | as React, with `content` a zero-length byte string |
 | Repair | the slot's current state again, with `replaces` for a message |
 
+- A write with disposition 2 and no `inReplyTo` has no slot, and a receiver ignores it. One
+  of a type other than 1 is a reaction all the same.
 - `sentAt` is the time of this write, by the sender's clock. It is the sender's claim and
   plays no part in ordering.
 - `replaces` names the oldest instance of the slot the writer knows; an older one may
