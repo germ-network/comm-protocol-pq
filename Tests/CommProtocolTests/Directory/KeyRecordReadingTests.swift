@@ -104,6 +104,19 @@ struct KeyRecordReadingTests {
 		read([record], pin: pin, isEndorsed: isEndorsed)
 	}
 
+	/// Returns a pin, last moved at `revision`, with state that belongs to its lineage only.
+	private func fullPin(at revision: String) throws -> Pin {
+		let chain = try chain(nil, nil)
+		let first = read(
+			try published(chain[0], counter: 8, versions: [1, 3], at: self.revision(1)))
+		let second = try published(
+			chain[1], through: hops(chain), counter: 9, versions: [1, 3], at: revision)
+		var pin = try #require(read(second, pin: first?.accepted)?.accepted)
+		#expect(pin.continuousPredecessors == [chain[0].descriptor.reference])
+		pin.keyPackageRecord = .init(counter: 9, cid: "package")
+		return pin
+	}
+
 	@Test(
 		"At first contact a valid record is accepted, and its key, counter, CID, version and rev are pinned"
 	)
@@ -504,39 +517,28 @@ struct KeyRecordReadingTests {
 		"A new lineage at a later rev is discontinuous, and starts with its own counters and version and no predecessors"
 	)
 	func followsNewLineage() throws {
-		let chain = try chain(nil, nil)
+		let pin = try fullPin(at: revision(2))
 		let (second, third) = (try otherLineage(8), try otherLineage(9))
-		var pin = read(
-			try published(chain[0], counter: 8, versions: [1, 3], at: revision(1)))?
-			.accepted
-		let successor = try published(
-			chain[1], through: hops(chain), counter: 9, versions: [1, 3],
-			at: revision(2))
-		pin = read(successor, pin: pin)?.accepted
-		#expect(pin?.continuousPredecessors.count == 1)
-		pin?.keyPackageRecord = .init(counter: 9, cid: "package")
-
 		let expected = Pin(
 			descriptor: second.descriptor, continuousPredecessors: [],
 			keyRecord: .init(counter: 1, cid: "a"), keyPackageRecord: nil,
 			formatVersion: 1, revision: revision(3),
-			supersededLineages: [chain[0].descriptor.lineageID],
+			supersededLineages: [pin.descriptor.lineageID],
 			hasSeenPostQuantumKey: true)
 		let next = try published(second, counter: 1, cid: "a", at: revision(3))
 		#expect(read(next, pin: pin) == .discontinuous(expected))
 		#expect(
 			read(try published(third, at: revision(4)), pin: expected)?
 				.discontinuous?.supersededLineages
-				== [chain[0].descriptor.lineageID, second.descriptor.lineageID])
+				== [pin.descriptor.lineageID, second.descriptor.lineageID])
 	}
 
 	@Test(
 		"A new lineage at an equal or earlier rev is stale, and accepting it lowers the pinned rev"
 	)
 	func reportsStaleLineage() throws {
-		let (alice, other) = (try chain(nil)[0], try otherLineage(8))
-		let pin = try #require(
-			read(published(alice, counter: 4, at: revision(5)))?.accepted)
+		let pin = try fullPin(at: revision(5))
+		let other = try otherLineage(8)
 		let later = try published(other, at: revision(6))
 		#expect(read(later, pin: pin)?.discontinuous != nil)
 
@@ -546,7 +548,7 @@ struct KeyRecordReadingTests {
 				descriptor: other.descriptor, continuousPredecessors: [],
 				keyRecord: .init(counter: 1, cid: "a"), keyPackageRecord: nil,
 				formatVersion: 1, revision: revision(number),
-				supersededLineages: [alice.descriptor.lineageID],
+				supersededLineages: [pin.descriptor.lineageID],
 				hasSeenPostQuantumKey: true)
 			#expect(read(record, pin: pin) == .stale(accepting: accepting))
 			#expect(read(record, pin: accepting) == .accepted(accepting))

@@ -26,8 +26,8 @@ enum KeyRecordReading: Hashable, Sendable {
 
 extension KeyRecordReading {
 	/// Reads the key record of `did` by spec section 6.2, or returns `nil` if none of `records` is
-	/// usable: each is invalid, below the pin in counter, format version or depth, or of a superseded
-	/// lineage, or `pin` is of another DID.
+	/// usable: each is invalid, of a superseded lineage, or in the pinned lineage a replay, a
+	/// downgrade or a rollback, or `pin` is of another DID.
 	///
 	/// Of several others it takes the one with the highest counter in each lineage, and of those
 	/// the one from the latest commit, even if that is stale.
