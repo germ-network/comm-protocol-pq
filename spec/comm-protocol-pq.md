@@ -651,8 +651,10 @@ The identity-key signatures of Section 6.1 bind its content to the identity key.
 
 **Several monitors.** Records verify themselves, so a monitor can withhold a record or
 serve a stale one but cannot forge one. A reader that asks several monitors takes the
-valid record with the highest counter; it needs no vote. Freshness hints, where a monitor
-gives them, are at most a reason to ask another monitor.
+valid record with the highest counter or, between records of different lineages, the one
+whose repository commit has the latest `rev`, compared as TIDs [ATPROTO]; it needs no
+vote. Freshness hints, where a monitor gives them, are at most a reason to ask another
+monitor.
 
 **Pins.** For each DID it reads, a reader keeps:
 
@@ -662,7 +664,8 @@ gives them, are at most a reason to ask another monitor.
 - the CIDs of the key record and the KeyPackage record that carried those counters, which
   decide whether a record is byte-identical to the pinned one;
 - the highest protocol suite seen for the DID;
-- the lineages seen superseded;
+- the latest `rev` of a repository commit from which it accepted a key record;
+- the lineages seen superseded, in the order it saw them superseded;
 - whether it has ever seen a post-quantum key record for the DID (Section 7.4).
 
 **Reading a key record.** For DID `d`, a reader:
@@ -692,9 +695,18 @@ gives them, are at most a reason to ask another monitor.
    - a different lineage that the reader has seen superseded for this DID: a replay. The
      reader MUST reject the record. A reader keeps the set of lineages it has seen
      superseded for each DID it pins;
+   - a different lineage, read from a commit whose `rev` is not later than the pinned one:
+     probably a stale record. The reader rejects the record, unless the application accepts
+     it as a discontinuous change, as below; the pinned `rev` then becomes that commit's,
+     though it is lower. A pin with no `rev`, such as one to a classical key only, skips
+     this check;
    - any other different lineage: a discontinuous change. The pinned lineage joins the
      superseded set.
-7. Updates the pin to `C` with the counter, depth and version seen.
+7. Updates the pin to `C` with the counter, depth and version seen, and, unless step 6 set
+   it, the later of the pinned `rev` and the one seen.
+
+`rev` is a logical clock [ATPROTO]. A reader compares it only for order, never with a clock
+of its own; filtering a `rev` too far in the future is a monitor's job (Section 6.4).
 
 While a reader holds a hop's classification for an endorsement (Section 5.3), it does not
 move the pin to `C`. A seat presenting `C` or a later descriptor of the lineage is
@@ -775,6 +787,9 @@ serves its current snapshot of the key directory.
 - A monitor's view of authority records makes a withheld, late, split or wrong
   endorsement visible, as it does for key records.
 - A monitor applies the migration policy of Section 7.4 to the classical directory.
+- A monitor SHOULD ignore a commit whose `rev` is further in the future than a tolerance of
+  its choosing, as [ATPROTO] recommends. Readers do not check this themselves
+  (Section 6.2).
 - Initiators resolve through monitors, so a substitution an initiator could act on is in
   some monitor's state. An owner SHOULD watch its own records, and its authority's record
   for it, through its monitors.
@@ -1421,7 +1436,8 @@ Every Content writes one slot's full current state:
 **Lineage order.** The lineages of one DID are ordered by publication: a lineage is newer
 than another if the key record that first carries it comes at a later revision of the
 DID's repository. Every receiver that sees the same repository history computes the same
-order.
+order. A reader takes it from its pin (Section 6.2): the lineages it has seen superseded,
+in order, then the current one.
 
 A DID has one reaction per message: a reaction slot holds one reaction. Several would need
 a set encoding.
@@ -1818,7 +1834,20 @@ the latest key record. The protocol bounds this rather than preventing it:
   gets a new session, and receives no secrets from the old one;
 - at first contact the reader has no pin, so whom it encrypts to rests on the classical
   binding. First-contact confidentiality is bounded by the PDS and the DID method;
+- the pinned `rev` is the repository's own claim, which a far-future value can abuse
+  (below);
 - key monitors make a substitution visible to the owner.
+
+**A far-future `rev`.** Relays and monitors are expected to ignore a commit whose `rev` is
+far in the future ([ATPROTO], Section 6.4). A reader that accepts one all the same, forged
+with the repository key or left behind when the repository was restored, then sees every
+honest new lineage as stale. Changes within the pinned lineage still pass. The application
+can accept the new lineage as a discontinuous change (Section 6.2), which also resets the
+pinned `rev`; until it does, the DID has no usable binding. The cost is that a truly stale
+record can be accepted the same way, so the application should show that the record looks
+stale. A lineage already seen superseded is always refused: if the far-future commit carried
+an attacker's identity key and the reader accepted it, the owner recovers with a new
+lineage, as after any forged change.
 
 Contact policy and the Bluesky follow graph rest on the repository signature only. A
 malicious PDS can open or close an inbox by forging them. They feed accept decisions,
@@ -1849,10 +1878,10 @@ by that key (Section 5.2).
 A monitor can deny service, replay old content and split its view. It cannot forge an
 identity-key signature, and, because readers verify each record's repository proof
 (Section 6.2), it cannot serve a record the DID's repository never held. Readers pin
-counters, depth, version and suite, so a replayed record is refused by any reader that has
-seen a newer one. A reader with no pin depends on its monitors' honesty, and different
-monitors may hold different views. A transparency log would bound split views; this
-document does not define one.
+counters, depth, version, suite and repository revision, so a replayed record is refused
+by any reader that has seen a newer one. A reader with no pin depends on its monitors'
+honesty, and different monitors may hold different views. A transparency log would bound
+split views; this document does not define one.
 
 ### 14.4. The Key Change Authority
 
