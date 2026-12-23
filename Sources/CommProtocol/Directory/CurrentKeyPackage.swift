@@ -8,7 +8,7 @@ public struct CurrentKeyPackage: Hashable, Sendable {
 	/// The reference to the KeyPackage.
 	let reference: SlimKeyPackageRef
 	/// The record that publishes the KeyPackage.
-	let record: KeyPackageRecord
+	package let record: KeyPackageRecord
 
 	/// The hostname of the relay that receives the DID's messages.
 	public var relay: String { record.relay }

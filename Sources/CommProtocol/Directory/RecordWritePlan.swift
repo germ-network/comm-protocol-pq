@@ -13,8 +13,9 @@ public struct KeyPackagePublication: Sendable {
 	///
 	/// - Parameters:
 	///   - keyPackage: A SlimMLS KeyPackage whose leaf credential names `descriptor` in the
-	///     `prejoin` context.
-	///   - objects: The large objects that `keyPackage` references.
+	///     `prejoin` context, encoded as in a `KeyPackageRecord`.
+	///   - objects: The large objects that `keyPackage` references, encoded as in a
+	///     `KeyPackageRecord`.
 	///   - relay: The hostname of the account's messaging relay.
 	public init?(
 		keyPackage: Data, objects: [Data], relay: String,
@@ -168,7 +169,8 @@ public struct RecordWritePlan: Sendable {
 	///   - published: The records in the repository.
 	///   - counters: The lineage's counters after the last plan that a holder made, or new ones.
 	///   - keyPackageReference: Returns the reference to an encoded KeyPackage. Throws only if it
-	///     is malformed: a published record whose reference can't be had is not counted.
+	///     is malformed or of a ciphersuite that no session uses: a published record whose reference
+	///     can't be had is not counted.
 	/// - Throws: `RecordWriteError`, or an error from `keyPackageReference` or from signing.
 	public init(
 		publishing identity: IdentityPublication,
@@ -221,7 +223,8 @@ public struct RecordWritePlan: Sendable {
 	///   - published: The records in the repository.
 	///   - counters: The lineage's counters after the last plan that a holder made, or new ones.
 	///   - keyPackageReference: Returns the reference to an encoded KeyPackage. Throws only if it
-	///     is malformed: a published record whose reference can't be had is not counted.
+	///     is malformed or of a ciphersuite that no session uses: a published record whose reference
+	///     can't be had is not counted.
 	/// - Throws: `RecordWriteError`, or an error from `keyPackageReference` or from signing.
 	public init(
 		publishing keyPackage: KeyPackagePublication,
