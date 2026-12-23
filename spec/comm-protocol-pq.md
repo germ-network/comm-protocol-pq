@@ -586,10 +586,10 @@ The KeyPackage is a last-resort KeyPackage, used by every initiator until replac
 - After replacing it, the owner keeps the old KeyPackage's private keys until it has
   drained every mailbox, starting at least one day after the replacement, and MUST delete
   them once the absence horizon has passed since that day (Section 10.6). An initiator
-  reads the KeyPackage record at most one day before delivering a Welcome to it, and
-  delivers a Welcome at most one day after founding its session. A
-  Welcome kept for inspection keeps what it needs to be joined, and a 1:1 session keeps its
-  own copy of the leaf's keys until this member's first commit with an UpdatePath.
+  delivers a Welcome at most one day after it read the KeyPackage record from which it founded
+  the session; reading the record again does not extend this. A Welcome kept for inspection
+  keeps what it needs to be joined, and a 1:1 session keeps its own copy of the leaf's keys
+  until this member's first commit with an UpdatePath.
 - It is published whatever the contact policy.
 
 #### 6.1.4. Contact policy records
@@ -874,7 +874,8 @@ the KeyPackage it names. A monitor SHOULD therefore keep each KeyPackage record,
 repository proof, for one day plus the absence horizon (Section 10.6), 91 days, after it
 sees the record replaced or deleted, and serve it by its SlimKeyPackageRef. That is how late
 a recipient can need the record. The initiator may replace its KeyPackage as soon as it has
-founded the session; it delivers the Welcome at most one day later (Section 6.1.3); and the
+founded the session; it delivers the Welcome less than a day later, since it read the
+recipient's KeyPackage record before that (Section 6.1.3); and the
 recipient's relay keeps the Welcome for the absence horizon from then. The recipient keeps a
 replaced KeyPackage's private keys as long, for the same reason. A monitor SHOULD NOT serve
 the record by its reference for longer, whatever history it keeps, since a removed device
