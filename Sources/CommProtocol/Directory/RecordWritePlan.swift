@@ -7,9 +7,7 @@ public struct KeyPackagePublication: Sendable {
 	let keyPackage: Data
 	let objects: [Data]
 	let relay: String
-}
 
-extension KeyPackagePublication {
 	/// Creates a publication, or returns `nil` if `signingKey` is not the key of `descriptor`
 	/// or is of suite 0, which is never published.
 	///
@@ -120,9 +118,8 @@ public enum RecordWriteError: Error {
 	/// If they are of another lineage, start a new one. To publish the old lineage again, delete
 	/// their records first; peers that have read them will refuse it.
 	case notCurrent
-	/// The successions don't start from the declared classical key, or a newer suite's lack the
-	/// one from the older suite's descriptor. If the classical keys are no longer valid, delete
-	/// the declaration first, in a write of the application's own.
+	/// The successions don't start from the declared classical key. If the classical keys are no
+	/// longer valid, delete the declaration first, in a write of the application's own.
 	case missingHop
 	/// The lineage has no higher counter left, and only a new lineage can be published.
 	case countersExhausted
@@ -134,26 +131,22 @@ public enum RecordWriteError: Error {
 /// succeeded. Holders of one identity key "serialize their writes" (spec section 6.1.5): make sure
 /// that the repository hasn't changed since the `PublishedRecords` were read.
 public struct RecordWritePlan: Sendable {
-	/// The key records to write, by suite.
-	public private(set) var currentKeys: [ProtocolSuite: CurrentKeyRecord] = [:]
-	/// The KeyPackage records to write, by suite.
-	public private(set) var keyPackages: [ProtocolSuite: KeyPackageRecord] = [:]
+	/// The suite whose records these are.
+	public let suite: ProtocolSuite
+	/// The key record to write, or `nil` if the published one stays.
+	public let currentKey: CurrentKeyRecord?
+	/// The KeyPackage record to write.
+	public let keyPackage: KeyPackageRecord
 	/// The declaration to write, if any.
-	public private(set) var declaration: ClassicalDeclaration?
-	/// The records to delete.
-	public private(set) var deletions: Set<RecordPath> = []
+	public let declaration: ClassicalDeclaration?
 	/// The lineage's counters after this write.
-	public private(set) var counters: RecordCounters
+	public let counters: RecordCounters
 
 	/// Creates a plan that publishes an identity key with its KeyPackage: the first key of a
-	/// lineage, a successor, or both keys of a migration to a newer suite.
-	///
-	/// Records of a suite that isn't published any more are deleted, which ends a migration.
+	/// lineage, or a successor.
 	///
 	/// - Parameters:
 	///   - identity: The identity key to publish.
-	///   - newer: During a suite migration, the identity key of the newer suite. Every write
-	///     until the migration ends carries both.
 	///   - declaration: A new declaration. Its key, or else that of the published one, has to be
 	///     the root of the lineage, so a new lineage needs a new declaration.
 	///   - published: The records in the repository.
@@ -162,7 +155,6 @@ public struct RecordWritePlan: Sendable {
 	/// - Throws: `RecordWriteError`, or an error from `keyPackageReference` or from signing.
 	public init(
 		publishing identity: IdentityPublication,
-		migratingTo newer: IdentityPublication? = nil,
 		declaration: ClassicalDeclaration? = nil,
 		over published: PublishedRecords,
 		counters: RecordCounters,
@@ -175,15 +167,12 @@ public struct RecordWritePlan: Sendable {
 	///
 	/// - Parameters:
 	///   - keyPackage: The KeyPackage to publish.
-	///   - newer: During a suite migration, the KeyPackage of the newer suite. Every write until
-	///     the migration ends carries both.
 	///   - published: The records in the repository.
 	///   - counters: The lineage's counters after the last plan this writer made, or new ones.
 	///   - keyPackageReference: Returns the reference to an encoded KeyPackage.
 	/// - Throws: `RecordWriteError`, or an error from `keyPackageReference` or from signing.
 	public init(
 		publishing keyPackage: KeyPackagePublication,
-		migratingTo newer: KeyPackagePublication? = nil,
 		over published: PublishedRecords,
 		counters: RecordCounters,
 		keyPackageReference: (Data) throws -> SlimKeyPackageRef
