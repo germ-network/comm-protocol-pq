@@ -745,7 +745,9 @@ of its own; filtering a `rev` too far in the future is a monitor's job (Section 
 While a reader holds a hop's classification for an endorsement (Section 5.3), it does not
 move the pin to `C`. A seat presenting `C` or a later descriptor of the lineage is ahead of
 the pin meanwhile, and its messages are held (Sections 5.3, 8.2 and 14.11); seats still
-presenting a descriptor the reader already accepts carry on.
+presenting a descriptor the reader already accepts carry on. Of the held record, the pin takes
+only that a post-quantum key record was seen (Section 7.4). The reader MUST NOT start a new
+session with the DID meanwhile, since which key is current is open.
 
 **Reading a KeyPackage record.** The reader verifies the record's signature under the
 pinned descriptor of the same suite, checks that `counter` is at most 2^53 − 1 and not lower
