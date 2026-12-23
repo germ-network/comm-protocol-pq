@@ -149,7 +149,8 @@ Bundle:
 : The sending groups, one per member, that make up one session among more than two DIDs.
 
 Frame:
-: One CohortEnvelope, carried in one MLS application message (Section 9.2).
+: One CohortEnvelope (Section 9.2), carried in one MLS application message or, for the first
+  of a session, in its introduction (Section 8.6).
 
 Stream:
 : The sequence of frames that one sender sends to one cohort under one lineage, numbered
@@ -201,10 +202,10 @@ Write:
 
 The life of a pair: each user publishes its records. The initiator reads the recipient's
 records through its key monitors, founds a session from the recipient's KeyPackage and
-sends a Welcome to the recipient's relay. The recipient inspects it and accepts, and both
-send frames. When a user's identity key changes, peers classify the change: a continuous
-change keeps the session, and a discontinuous one gets a new session while the
-application's conversation continues.
+sends a Welcome, which can hold its first message, to the recipient's relay. The recipient
+inspects it and accepts, and both send frames. When a user's identity key changes, peers
+classify the change: a continuous change keeps the session, and a discontinuous one gets a
+new session while the application's conversation continues.
 
 ## 4. Protocol Suites
 
@@ -607,7 +608,7 @@ know, and a record with an unknown `policy` value admits nobody. An initiator is
 if any record admits it. With no contact-policy record, nobody is admitted by policy. These
 records rest on the repository signature only. They feed the recipient's accept decision
 and the relay's admission, never session validity, and the recipient enforces its own
-current policy.
+current policy. A message that comes to the DID mailbox is judged by it too (Section 10.3).
 
 [Open: links, an out-of-band way in that bypasses contact policy, are not yet designed.]
 
@@ -1074,8 +1075,8 @@ This document relies on these parts of [ONE2ONE]:
   during inspection.
 - The Welcome is sealed whole to the HPKE init key of the recipient's KeyPackage, so that
   only the recipient can inspect it. Its `application_data` is the encoded introduction
-  (Section 8.6), which the recipient reads during inspection. Nothing else goes to the
-  recipient before it accepts.
+  (Section 8.6), which the recipient reads during inspection. Messages that the initiator
+  sends before the recipient accepts are held until it does (Section 10.2).
 - After the one Add, no commit carries a proposal.
 
 **The initiator's KeyPackage.** The Welcome names it only by reference, and the recipient
@@ -1270,12 +1271,22 @@ Introduction = {
   ; 1 is reserved for links (Section 6.1.4)
   2 => { + uint => Supply },    ; grants: by member index, Grants for that member (Section 10.1)
   3 => bstr .size 32,           ; standingGrant: the founder's standing grant key (Section 10.4)
+  ? 4 => bstr .cbor CohortEnvelope,  ; firstFrame: the founder's first frame in the session
   * int => any
 }
 ```
 
 - `grants` and `standingGrant` let each recipient reach the founder at once, before any
   other message. A recipient ignores entries for indexes other than its own.
+- `firstFrame` is the first frame the founder sends in the session, encoded as it would be
+  in an MLS application message and numbered in the founder's stream like any other (Section
+  9.2). A founder with nothing to say omits it.
+- The recipient processes `firstFrame` when it accepts the Welcome, as a frame of that
+  session, after `grants` and `standingGrant` and before any other frame of the session. If
+  it does not decode as a CohortEnvelope, the recipient discards it, and the introduction
+  stays valid.
+- Before it accepts, a recipient may show the content to its user only once every check that
+  accepting makes has passed. Until then nothing shows that the initiator wrote it.
 - A recipient reads the introduction while inspecting the Welcome, before any change of
   state, and disposes of the Welcome if the introduction does not parse.
 
@@ -1283,11 +1294,9 @@ An introduction carries no descriptors or succession hops. To keep the Welcome s
 recipient resolves each seat's IdentityDescriptorRef (Section 5.1) from that DID's key
 record in the key directory (Section 6.2).
 
-An introduction carries no thread id: a session starts in the cohort's default thread
-(Section 9.2).
+An introduction has no thread id of its own; `firstFrame` may name a thread (Section 9.2).
 
-[Open: whether an introduction carries other app-layer data. Field numbers are
-provisional.]
+[Open: field numbers are provisional.]
 
 ## 9. Cohort Messages
 
@@ -1380,7 +1389,7 @@ thread; no coordination is needed. A message is in the thread of its latest writ
 4. Records the frame's `seq`, the slot it writes, and the session carrying it.
 
 **Receiving a frame.** On an MLS application message in cohort `C` from sender `S` with
-lineage `L_S`, a receiver:
+lineage `L_S`, or on the `firstFrame` of a Welcome it accepts (Section 8.6), a receiver:
 
 1. Decodes the CohortEnvelope, ignoring unknown keys. On failure it discards the frame.
 2. Records `seq` in its current view of stream `(C, L_S)`. It keeps the frame even if that
@@ -1742,6 +1751,12 @@ A Welcome is delivered by one of two ways in:
 - a **standing grant**, for any later session among users who have exchanged messages
   before (Section 10.4).
 
+Until a member holds a grant or a standing grant from the recipient, the messages it sends
+in the session follow the Welcome through the DID mailbox. They are ordinary bodies of the
+session. A recipient that can't open one holds it until it accepts the Welcome (Section
+14.11). A sender that holds a grant or a standing grant does not use the DID mailbox, where
+the relay learns its DID.
+
 ### 10.3. DID Mailboxes
 
 A recipient's relay keeps an authenticated mailbox for each sender DID, admitted by the
@@ -1756,7 +1771,16 @@ it can't be taken for a signature this document defines.
   (Section 6.1.3).
 - The relay admits a delivery only if a contact-policy record of the recipient admits the
   sender. The recipient enforces its own current policy again on inspection.
-- A DID mailbox carries Welcomes only.
+- A DID mailbox carries any body: a Welcome, or a message from a sender that holds no grant
+  and no standing grant from the recipient. The relay can't tell them apart. The recipient
+  enforces its contact policy on each, also on a message in a session it has.
+- The relay SHOULD limit how many entries and bytes it keeps for each sender DID, since a
+  recipient can't tell what belongs to a Welcome before it accepts one.
+- A recipient that declines or refuses a Welcome from the DID mailbox discards what it still
+  holds from that mailbox, unless it holds another Welcome from there or has a live session
+  with the sender. The same goes for a Welcome at a predecessor's grant (Section 7.3), but
+  not for one at a grant or a standing grant: anyone who learnt of such a mailbox can put
+  one there.
 - While the transition lasts (Section 7.3), the relay also serves senders on the
   predecessor protocol, and accepts a delivery signed by a classical key that is valid
   under Section 7.4. Once the transition has ended, it MUST NOT accept one.
@@ -1991,7 +2015,8 @@ the latest key record. The protocol bounds this rather than preventing it:
 - a new identity key substituted by the PDS is a discontinuous change: it is surfaced,
   gets a new session, and receives no secrets from the old one;
 - at first contact the reader has no pin, so whom it encrypts to rests on the classical
-  binding. First-contact confidentiality is bounded by the PDS and the DID method;
+  binding. First-contact confidentiality, the first message's included, is bounded by the
+  PDS and the DID method;
 - the pinned `rev` is the repository's own claim, which a far-future value can abuse
   (below);
 - key monitors make a substitution visible to the owner.
@@ -2093,7 +2118,8 @@ identity key with the empty context.
 
 The last-resort KeyPackage is used by every initiator, so a captured Welcome to it can be
 sent again; Section 8 requires the recipient to discard repeats, by `group_id` for 1:1 and
-by `bundle_id` for bundles. Replacing the KeyPackage bounds how many Welcomes share one
+by `bundle_id` for bundles. That also covers an introduction's `firstFrame`, which MLS's own
+replay protection does not. Replacing the KeyPackage bounds how many Welcomes share one
 init key.
 
 Within a session, MLS binds messages to their epoch and deletes each message key once it is
@@ -2148,9 +2174,9 @@ protocol limits both in these places:
 - **First contact.** A Welcome is encrypted to the init key of the recipient's last-resort
   KeyPackage, which is long-lived. Until the old private keys are deleted
   (Section 6.1.3), a compromise of the recipient's device exposes every Welcome sent to
-  that KeyPackage, and so the first epoch of every session founded from it. In a 1:1
-  session, until a member's first commit with an UpdatePath, the peer's commits are
-  encrypted to the leaf key of that member's KeyPackage, with the same exposure.
+  that KeyPackage with the message it holds, and so the first epoch of every session founded
+  from it. In a 1:1 session, until a member's first commit with an UpdatePath, the peer's
+  commits are encrypted to the leaf key of that member's KeyPackage, with the same exposure.
 - **A silent 1:1 peer.** A member commits only in its turn, and no frame is sent without
   user content (Section 9.1), so a compromised member's session heals only once both
   members have sent. A peer that stays silent blocks healing; the remedy is a new
@@ -2186,10 +2212,11 @@ Section 14.9 applies.
 ### 14.11. Unresolvable References
 
 A member holds a message whose references it cannot resolve and retries; it never
-rejects the message for the miss (Sections 8.3 and 8.4). Whoever withholds an object,
-whether the sender, a relay or a store, can therefore stall that message, and whatever in
-the session depends on it, for as long as the object stays missing. This is a denial of
-service, not a forgery.
+rejects the message for the miss (Sections 8.3 and 8.4). It holds a message that none of its
+sessions opens in the same way (Section 10.2). Whoever withholds an object, whether the
+sender, a relay or a store, can therefore stall that message, and whatever in the session
+depends on it, for as long as the object stays missing. This is a denial of service, not a
+forgery.
 
 A member bounds the stall in two steps:
 
@@ -2217,12 +2244,13 @@ fixed by the group's required capabilities (Section 8.4).
   contact. A lookup of a replaced KeyPackage also shows that the user holds a Welcome from
   its owner.
 - **The relay** learns the DID it serves, the grants and standing grants registered and
-  when, the sender DID on DID-mailbox deliveries, and the size, time and network address
-  of each delivery. It does not learn the sender of a grant delivery except by network
-  address and timing. A standing grant is long-lived, so the relay can link the deliveries
-  made to it, and count a user's cohorts. Every grant has the same lifetime, so an expiry
-  reveals nothing beyond when the grant was registered; batch minting (Sections 10.1,
-  10.4) keeps registration times from revealing which delivery they answer.
+  when, the sender DID on DID-mailbox deliveries, which include a founder's messages until
+  it is given grants, and the size, time and network address of each delivery. It does not
+  learn the sender of a grant delivery except by network address and timing. A standing
+  grant is long-lived, so the relay can link the deliveries made to it, and count a user's
+  cohorts. Every grant has the same lifetime, so an expiry reveals nothing beyond when the
+  grant was registered; batch minting (Sections 10.1, 10.4) keeps registration times from
+  revealing which delivery they answer.
 - **Peers** see a user's IdentityDescriptorRef in every context, which links contexts for
   them by design. The published KeyPackage is shared by every initiator until replaced,
   and a 1:1 leaf keeps its KeyPackage's credential (Section 8.1), so the 1:1 sessions
