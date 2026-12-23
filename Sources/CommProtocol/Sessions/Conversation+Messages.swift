@@ -88,7 +88,9 @@ extension Conversation {
 			takenBodies[Self.digest(of: body)] == nil,
 			!heldBodies.contains(where: { $0.body == body })
 		else { return }
-		if !take(body, now: now) {
+		if take(body, now: now) {
+			retryHeld(now: now)
+		} else {
 			if let welcome = scheme.inspect(body) {
 				let isStandingGrant = grants.registeredStandingGrants.contains(key)
 				hold(
@@ -134,11 +136,27 @@ extension Conversation {
 		Data(SHA256.hash(data: body))
 	}
 
+	/// Tries again to take what is held, until nothing more can be taken: one body can open the
+	/// way for another.
+	///
+	/// - Parameter known: Descriptors of the peer's, besides the pinned one.
+	mutating func retryHeld(knowing known: [IdentityDescriptor] = [], now: Date) {
+		var count: Int
+		repeat {
+			let held = heldBodies
+			count = held.count
+			heldBodies = held.filter { !take($0.body, knowing: known, now: now) }
+		} while heldBodies.count < count
+	}
+
 	/// Takes a body in the session that opens it, or returns `false` and changes nothing if it has
 	/// to wait.
 	///
 	/// A body with an invalid commit is discarded, and its session stays as it was.
-	private mutating func take(_ body: Data, now: Date) -> Bool {
+	private mutating func take(
+		_ body: Data, knowing known: [IdentityDescriptor] = [], now: Date
+	) -> Bool {
+		guard let pin else { return false }
 		let activeFirst = sessions.indices.sorted {
 			sessions[$0].id == activeSessionID && sessions[$1].id != activeSessionID
 		}
@@ -146,9 +164,12 @@ extension Conversation {
 			var session = sessions[index].session
 			guard let opened = try? session.group.unprotect(body) else { continue }
 			if let leaf = opened.committedLeaf {
-				switch session.peerSeat.checkCommit(
-					to: leaf, resolving: { _ in nil })
-				{
+				let verdict = session.peerSeat.checkCommit(to: leaf) { reference in
+					([pin.descriptor] + known).first {
+						$0.reference == reference
+					}
+				}
+				switch verdict {
 				case .valid(let seat): session.peerSeat = seat
 				case .invalid:
 					takenBodies[Self.digest(of: body)] = now
@@ -156,6 +177,7 @@ extension Conversation {
 				case .unresolved: return false
 				}
 			}
+			if session.peerSeat.binding(under: pin) == .ahead { return false }
 			sessions[index].session = session
 			sessions[index].lastUsedAt = now
 			if let standingGrant = sessions[index].unansweredGrant {
@@ -224,7 +246,8 @@ extension Conversation {
 	/// and call `refresh`. After a wait of the application's choosing, start a new session; the
 	/// messages stay held (spec section 14.11).
 	public var stalledSince: Date? {
-		heldBodies.map(\.receivedAt).min()
+		let lastFormedAt = sessions.map(\.formedAt).max() ?? .distantPast
+		return heldBodies.map(\.receivedAt).filter { $0 >= lastFormedAt }.min()
 	}
 
 	/// Discards what nothing can still need: whatever was held for an absence horizon, the sessions
@@ -236,6 +259,10 @@ extension Conversation {
 		let start = now - Retention.absenceHorizon
 		takenBodies = takenBodies.filter { $0.value > start }
 		grants.forgetExpiredGrants(now: now)
+		heldBodies.removeAll { $0.receivedAt <= start }
+		for expired in welcomes where expired.receivedAt <= start {
+			decline(expired.id)
+		}
 
 		let late = deliveries.filter { $0.isLate(at: now) }
 		deliveries.removeAll(where: late.contains)

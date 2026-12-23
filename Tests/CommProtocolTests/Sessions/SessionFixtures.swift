@@ -13,12 +13,13 @@ struct Member {
 	/// Creates a member whose KeyPackage is `keyPackage`, or a good one named `name`.
 	init(
 		_ identity: Identity, _ name: String, keyPackage: KeyPackageContents? = nil,
-		counter: UInt64 = 1
+		counter: UInt64 = 1, relay: String? = nil
 	) throws {
 		self.identity = identity
 		self.keyPackage = try keyPackage ?? identity.keyPackage(name)
 		record = try identity.keyPackageRecord(
-			of: self.keyPackage, relay: "\(name).example.com", counter: counter,
+			of: self.keyPackage, relay: relay ?? "\(name).example.com",
+			counter: counter,
 			in: identity.descriptor.claim.did)
 	}
 
@@ -59,6 +60,8 @@ struct Side {
 	var members: [Member]
 	/// The member's key record, as others read it.
 	var keyRecord: VerifiedRecord<CurrentKeyRecord>
+	/// The successions that the key record carries.
+	var hops: [SuccessionHop] = []
 	var pool: GrantPool
 	var chat: Conversation<InMemoryGroup>
 	/// Whether it is stored as JSON after each call, and then as CBOR.
@@ -155,6 +158,70 @@ struct Side {
 		try other.accept(from: self, at: now)
 	}
 
+	/// Publishes a KeyPackage of `identity`, or of the current one, in place of the current one.
+	mutating func replaceKeyPackage(of identity: Identity? = nil) throws {
+		let count = members.count + 1
+		members.append(
+			try Member(
+				identity ?? member.identity, "\(chat.own) \(count)",
+				counter: UInt64(count), relay: member.published.relay))
+	}
+
+	/// Hands off to a new identity key, and publishes it with a KeyPackage.
+	///
+	/// - Parameter hasHop: Whether the key record has the hop to it, so that others can follow.
+	mutating func succeed(seed: UInt8, withHop hasHop: Bool = true) throws {
+		let successor = try member.identity.successor(seed: seed)
+		hops = hasHop ? hops + [try member.identity.hop(to: successor)] : []
+		let depth = successor.descriptor.depth
+		keyRecord = try successor.keyRecord(
+			through: hops, counter: depth + 1, at: 3 + Int(depth))
+		try replaceKeyPackage(of: successor)
+	}
+
+	/// Says `text` with a commit by which this member's leaf takes up `identity`.
+	///
+	/// - Parameter credential: The leaf's credential, or `nil` for a good one.
+	mutating func say(
+		_ text: String, takingUp identity: Identity, forging credential: Data? = nil,
+		at now: Date = midnight
+	) throws {
+		try say(text, at: now)
+		guard case .message(let body, let address) = chat.deliveries.removeLast(),
+			let index = chat.sessions.firstIndex(where: {
+				$0.id == chat.activeSessionID
+			})
+		else { throw InMemoryScheme.Failure() }
+		var session = chat.sessions[index].session
+		let key = Data("leaf key for \(text)".utf8)
+		let credential =
+			try credential
+			?? identity.leafCredential(
+				in: .oneToOne(groupID: chat.sessions[index].id), for: key)
+		let committing = try session.group.addCommit(
+			to: body, movingTo: key, with: credential)
+		let verdict = session.ownSeat.checkCommit(to: session.group.ownLeaf) { _ in
+			identity.descriptor
+		}
+		session.ownSeat = verdict.seat ?? session.ownSeat
+		chat.sessions[index].session = session
+		chat.deliveries.append(.message(committing, to: address))
+		try store()
+	}
+
+	/// Reads the records of `other`, or others.
+	@discardableResult
+	mutating func refresh(
+		from other: Side, with records: PeerRecords? = nil, at now: Date = midnight,
+		accepting reading: KeyRecordReading? = nil
+	) throws -> KeyRecordReading? {
+		let reading = chat.refresh(
+			with: records ?? other.records(at: now), by: scheme(reading: other),
+			now: now, accepting: reading)
+		try store()
+		return reading
+	}
+
 	/// Delivers everything there is to deliver.
 	mutating func deliver(to other: inout Side, at now: Date = midnight) throws {
 		while let delivery = chat.deliveries.first {
@@ -165,11 +232,27 @@ struct Side {
 	}
 }
 
+let carolDID = DID("did:plc:carol")!
+
+/// The record in which Carol endorses every succession that `side` has published.
+func endorsement(of side: Side) throws -> VerifiedRecord<AuthorityRecord> {
+	VerifiedRecord(
+		AuthorityRecord(
+			did: side.chat.own, proofs: try side.hops.map { try $0.proof.proofHash }),
+		in: carolDID, at: .authority(for: side.chat.own), cid: "authority record",
+		revision: "3l22222222222")
+}
+
 /// Alice and Bob, who have nothing of each other.
-func makeStrangers() throws -> (alice: Side, bob: Side) {
-	let alice = try Member(Identity(seed: Data(repeating: 1, count: 32)), "alice")
+///
+/// - Parameter authority: Whose endorsement the successions from their first keys need.
+func makeStrangers(authority: DID? = nil) throws -> (alice: Side, bob: Side) {
+	let alice = try Member(
+		Identity(seed: Data(repeating: 1, count: 32), authority: authority), "alice")
 	let bob = try Member(
-		Identity(seed: Data(repeating: 2, count: 32), claim: .atproto(bobDID)), "bob")
+		Identity(
+			seed: Data(repeating: 2, count: 32), claim: .atproto(bobDID),
+			authority: authority), "bob")
 	return (
 		try Side(alice, with: bobDID, grants: 1...60, standingGrant: 201),
 		try Side(bob, with: aliceDID, grants: 101...160, standingGrant: 202)
@@ -178,8 +261,8 @@ func makeStrangers() throws -> (alice: Side, bob: Side) {
 
 /// Alice and Bob in a session that Alice founded, and in which Bob has written "Hi" and Alice has
 /// received it.
-func makeAcquaintances() throws -> (alice: Side, bob: Side) {
-	var (alice, bob) = try makeStrangers()
+func makeAcquaintances(authority: DID? = nil) throws -> (alice: Side, bob: Side) {
+	var (alice, bob) = try makeStrangers(authority: authority)
 	try alice.start(with: bob)
 	try alice.deliver(to: &bob)
 	try bob.accept(from: alice)
