@@ -1419,7 +1419,7 @@ AudioParams = {
   and never named on the wire.
 - **Checking.** Every member who decrypts the frame knows `cek`, so any of them could seal
   a different object under it. A receiver therefore checks each segment against the
-  commitment in `sealHeader`, which the signed frame carries, never against anything
+  commitment in `sealHeader`, which the authenticated frame carries, never against anything
   stored with the blob.
 - **Storage.** The sealed blob is stored in the recipient's mailbox under
   `ciphertextDigest`. A receiver refuses to fetch more than `plaintextLength` implies,
