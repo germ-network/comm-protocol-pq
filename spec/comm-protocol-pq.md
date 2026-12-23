@@ -502,9 +502,9 @@ their suite fixes.
 #### 6.1.1. Format versions
 
 Records grow by per-version signatures. A record carries a field `sigVn` for one or more
-`n`; its **format version** is the highest `n` present. Every signature covers
-`versions`, the sorted list of every `n` for which a field `sigVn` is present, folded into
-one input:
+`n`, written in decimal with no leading zeros and from 1 to 65535; its **format version** is
+the highest `n` present. Every signature covers `versions`, the sorted list of every `n` for
+which a field `sigVn` is present, folded into one input:
 
 ```
 versions_input = Hash_s("comm-protocol/versions/1"; u16(v_1), …, u16(v_k))
