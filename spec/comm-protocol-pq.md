@@ -754,10 +754,11 @@ pinned descriptor of the same suite, checks that `counter` is at most 2^53 − 1
 than the pinned KeyPackage counter (and, if equal, that the record is byte-identical to the
 pinned one) and that the format version is not lower than the pinned version, and checks
 that the KeyPackage's leaf credential names that descriptor's IdentityDescriptorRef in the
-`prejoin` context. It also checks that the KeyPackage is valid by [RFC9420] and [SLIM], that
-its ciphersuite is one of Section 8.3 and its capabilities cover what a session needs
-(Section 8.4), that every reference in it resolves from `objects`, and that `relay` is a
-syntactically valid hostname.
+`prejoin` context and is signed by its key. It also checks that the KeyPackage is valid by
+[RFC9420] and [SLIM], that its ciphersuite is one of Section 8.3, that its capabilities list
+`mls10`, that ciphersuite, the CredentialType of the record's suite (Section 8.4) and the
+`slim_mls` extension ([SLIM] Section 12), that every reference in it resolves from
+`objects`, and that `relay` is a syntactically valid hostname.
 
 **Reading a replaced KeyPackage record.** A 1:1 Welcome names the initiator's KeyPackage by
 its SlimKeyPackageRef (Section 8.1), and the initiator may have replaced it since. A
