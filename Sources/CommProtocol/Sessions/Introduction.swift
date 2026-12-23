@@ -15,7 +15,11 @@ struct Introduction: Hashable, Sendable {
 	/// Creates the introduction of a session to found, or returns `nil` if `grants` or a supply in
 	/// it is empty, which the wire format can't express.
 	init?(grants: [UInt64: Supply], standingGrant: MailboxKey) {
-		fatalError("unimplemented")
+		guard !grants.isEmpty, grants.values.allSatisfy({ !$0.grants.isEmpty }) else {
+			return nil
+		}
+		self.grants = grants
+		self.standingGrant = standingGrant
 	}
 }
 
@@ -29,6 +33,13 @@ extension Introduction: Codable {
 	}
 
 	init(from decoder: any Decoder) throws {
-		fatalError("unimplemented")
+		let container = try decoder.integerKeyedContainer(keyedBy: CodingKeys.self)
+		grants = try container.decodeMemberMap(Supply.self, forKey: .grants)
+		standingGrant = try container.decode(MailboxKey.self, forKey: .standingGrant)
+		guard !grants.isEmpty else {
+			throw DecodingError.dataCorruptedError(
+				forKey: .grants, in: container,
+				debugDescription: "An introduction has grants.")
+		}
 	}
 }

@@ -662,6 +662,75 @@
 			"standingGrant": null
 		}
 	],
+	"introduction": [
+		{
+			"name": "one member",
+			"grants": [
+				{
+					"member": 0,
+					"grants": [
+						{
+							"key": "0101010101010101010101010101010101010101010101010101010101010101",
+							"host": "relay.example.com",
+							"expiry": 1769040000
+						}
+					]
+				}
+			],
+			"standingGrant": "0909090909090909090909090909090909090909090909090909090909090909"
+		},
+		{
+			"name": "several members, by indexes of different lengths, and a supply over several hosts and expiries",
+			"grants": [
+				{
+					"member": 300,
+					"grants": [
+						{
+							"key": "0101010101010101010101010101010101010101010101010101010101010101",
+							"host": "relay.example.com",
+							"expiry": 1769040000
+						}
+					]
+				},
+				{
+					"member": 0,
+					"grants": [
+						{
+							"key": "0202020202020202020202020202020202020202020202020202020202020202",
+							"host": "relay.example.com",
+							"expiry": 1769126400
+						},
+						{
+							"key": "0303030303030303030303030303030303030303030303030303030303030303",
+							"host": "relay.example.com",
+							"expiry": 1769126400
+						},
+						{
+							"key": "0404040404040404040404040404040404040404040404040404040404040404",
+							"host": "relay.example.com",
+							"expiry": 1769040000
+						},
+						{
+							"key": "0505050505050505050505050505050505050505050505050505050505050505",
+							"host": "a.example",
+							"expiry": 1769126400
+						}
+					]
+				},
+				{
+					"member": 24,
+					"grants": [
+						{
+							"key": "0606060606060606060606060606060606060606060606060606060606060606",
+							"host": "relay.example.com",
+							"expiry": 1769040000
+						}
+					]
+				}
+			],
+			"standingGrant": "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a"
+		}
+	],
 	"content": [
 		{
 			"name": "plain text",
