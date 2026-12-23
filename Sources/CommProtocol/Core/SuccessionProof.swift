@@ -22,7 +22,15 @@ extension SuccessionProof {
 		from predecessor: IdentityDescriptor, signedBy predecessorKey: IdentitySigningKey,
 		to successor: IdentityDescriptor, signedBy successorKey: IdentitySigningKey
 	) throws {
-		fatalError("unimplemented")
+		guard predecessorKey.verifyingKey == predecessor.key,
+			successorKey.verifyingKey == successor.key,
+			Self.isSuccessor(successor, of: predecessor)
+		else { return nil }
+		from = predecessor.reference
+		to = successor.reference
+		let inputs = Self.signatureInputs(from: from, to: to)
+		fromSignature = try predecessorKey.signature(under: .succession, over: inputs)
+		toSignature = try successorKey.signature(under: .succession, over: inputs)
 	}
 
 	/// Returns whether this proves that `successor` succeeds `predecessor`, by the steps of spec
@@ -33,13 +41,37 @@ extension SuccessionProof {
 	func isValid(
 		from predecessor: IdentityDescriptor, to successor: IdentityDescriptor
 	) -> Bool {
-		fatalError("unimplemented")
+		guard predecessor.reference == from, successor.reference == to,
+			Self.isSuccessor(successor, of: predecessor)
+		else { return false }
+		let inputs = Self.signatureInputs(from: from, to: to)
+		return predecessor.key.isValidSignature(
+			fromSignature, under: .succession, over: inputs)
+			&& successor.key.isValidSignature(
+				toSignature, under: .succession, over: inputs)
+	}
+
+	/// Returns whether the fields of `successor` are ones that a successor of `predecessor` can
+	/// have: steps 2 to 5 of spec section 5.2.
+	private static func isSuccessor(
+		_ successor: IdentityDescriptor, of predecessor: IdentityDescriptor
+	) -> Bool {
+		successor.lineage == predecessor.lineageID
+			&& predecessor.depth < .max && successor.depth == predecessor.depth + 1
+			&& successor.claim == predecessor.claim
+			// The lineage already rules out a successor of suite 0, which has none, so
+			// this matters only once there is a suite above 1.
+			&& successor.key.suite.rawValue >= predecessor.key.suite.rawValue
 	}
 
 	/// The hash by which a key change authority endorses this succession.
 	var proofHash: Data {
 		get throws {
-			fatalError("unimplemented")
+			// The deterministic encoding is also the bytes as carried, since
+			// `StrictCBOR.decodeCanonical` accepts no other.
+			from.suite.hash(
+				under: .successionProof, over: [.bytes(try StrictCBOR.encode(self))]
+			)
 		}
 	}
 
@@ -47,7 +79,7 @@ extension SuccessionProof {
 	static func signatureInputs(
 		from: IdentityDescriptorRef, to: IdentityDescriptorRef
 	) -> [HashInput] {
-		fatalError("unimplemented")
+		[.bytes(from.bytes), .bytes(to.bytes)]
 	}
 }
 
@@ -62,10 +94,18 @@ extension SuccessionProof: Codable {
 	}
 
 	init(from decoder: any Decoder) throws {
-		fatalError("unimplemented")
+		let container = try decoder.integerKeyedContainer(keyedBy: CodingKeys.self)
+		from = try container.decode(IdentityDescriptorRef.self, forKey: .from)
+		to = try container.decode(IdentityDescriptorRef.self, forKey: .to)
+		fromSignature = try container.superDecoder(forKey: .fromSignature).byteString()
+		toSignature = try container.superDecoder(forKey: .toSignature).byteString()
 	}
 
 	func encode(to encoder: any Encoder) throws {
-		fatalError("unimplemented")
+		var container = encoder.container(keyedBy: CodingKeys.self)
+		try container.encode(from, forKey: .from)
+		try container.encode(to, forKey: .to)
+		try container.encode(fromSignature, forKey: .fromSignature)
+		try container.encode(toSignature, forKey: .toSignature)
 	}
 }
