@@ -96,7 +96,13 @@ extension IdentityDescriptor {
 	///     record of `did`: "Only the key in the latest revision" counts.
 	///   - did: The DID whose repository holds the record.
 	init?(declaredKey: Data, by did: DID) {
-		fatalError("unimplemented")
+		// The type byte of Ed25519 "in the predecessor's typed-key encoding".
+		guard declaredKey.first == 0x03,
+			let key = IdentityVerifyingKey(
+				suite: .suite0, scheme: .ed25519,
+				rawRepresentation: declaredKey.dropFirst())
+		else { return nil }
+		self.init(key: key, claim: .atproto(did), lineage: nil, depth: 0, authority: nil)
 	}
 }
 
