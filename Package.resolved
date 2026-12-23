@@ -1,6 +1,33 @@
 {
-  "originHash" : "a3cc0696f06ad639c00505449c05666d8fd8c1a6d19a99b5e575129ae4331eb8",
+  "originHash" : "49134ce46ed44f683d8e77f11e29cbb768e6f3888eb482c45d1ea59336252c58",
   "pins" : [
+    {
+      "identity" : "atprotoclient",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/germ-network/AtprotoClient.git",
+      "state" : {
+        "revision" : "dd2627a99a15ca2512781af0037a736da0062c5d",
+        "version" : "0.16.0"
+      }
+    },
+    {
+      "identity" : "atprototypes",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/germ-network/AtprotoTypes.git",
+      "state" : {
+        "revision" : "705a82d02e9595368eaefaba3a2421fe38acf202",
+        "version" : "0.13.0"
+      }
+    },
+    {
+      "identity" : "germconvenience",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/germ-network/GermConvenience.git",
+      "state" : {
+        "revision" : "c403d9aaeb0a95c41f72db58e7375c8d13627873",
+        "version" : "0.16.0"
+      }
+    },
     {
       "identity" : "swift-asn1",
       "kind" : "remoteSourceControl",
@@ -8,6 +35,15 @@
       "state" : {
         "revision" : "298eca20ac3bff311aea140d21ee221f1cc04460",
         "version" : "1.8.1"
+      }
+    },
+    {
+      "identity" : "swift-bases",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/swift-libp2p/swift-bases.git",
+      "state" : {
+        "revision" : "99bf30ca95313bbf2e815a82023a2aca99491a77",
+        "version" : "0.4.0"
       }
     },
     {
@@ -26,6 +62,24 @@
       "state" : {
         "revision" : "df01f95c89b1e93435419ed15ffd51c9d98293db",
         "version" : "5.4.0"
+      }
+    },
+    {
+      "identity" : "swift-http-types",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-http-types.git",
+      "state" : {
+        "revision" : "622ede3abceeb0e842ff67f711a945042e6b911f",
+        "version" : "1.9.0"
+      }
+    },
+    {
+      "identity" : "swift-log",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/apple/swift-log",
+      "state" : {
+        "revision" : "a8e21d20ba39cdcbd148faf0ea78c7c28206449c",
+        "version" : "1.18.0"
       }
     },
     {
