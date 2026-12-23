@@ -1539,7 +1539,8 @@ recipient's contact-policy records (Section 6.1.4). A delivery to it is authenti
 signature under the sender's current identity key, as the sender's key record names it
 (Section 6.2), so the relay learns the sender's DID. The relay specification, which calls
 this delivery a pair put, defines the signature and its input, so Section 13.4 has no label
-for it.
+for it. It MUST NOT use the ML-DSA context string `comm-protocol/1` (Section 4.1), so that
+it can't be taken for a signature this document defines.
 
 - The sender finds the relay from the recipient's KeyPackage record's `relay`
   (Section 6.1.3).
