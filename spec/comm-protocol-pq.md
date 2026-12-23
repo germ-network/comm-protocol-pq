@@ -2242,6 +2242,10 @@ A member bounds the stall in two steps:
 2. Once the absence horizon (Section 10.6) has passed since it received the message, it
    discards whatever it still holds; nothing delivered is retained longer.
 
+Nothing else limits how much a member holds, so whoever can deliver to its mailboxes can
+fill its storage for that long. The remedies are the relay's limits and a new standing grant
+(Section 10.4).
+
 ### 14.12. Downgrade
 
 Whoever controls what a reader fetches (the PDS, a monitor) could serve a key record of a
