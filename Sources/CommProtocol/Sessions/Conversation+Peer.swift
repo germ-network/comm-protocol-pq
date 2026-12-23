@@ -221,7 +221,7 @@ extension Conversation {
 		case .held: return (false, nil)
 		case .refused:
 			welcomes.remove(at: index)
-			discardUnclaimed(after: pending.route)
+			discardUnclaimed(afterWelcomeFrom: pending.route)
 			return (false, nil)
 		case .accepted(let session, let introduction):
 			welcomes.remove(at: index)
@@ -266,7 +266,7 @@ extension Conversation {
 		}
 		let removed = welcomes.remove(at: index)
 		welcomeBook.dispose(of: removed.welcome)
-		discardUnclaimed(after: removed.route)
+		discardUnclaimed(afterWelcomeFrom: removed.route)
 	}
 
 	// MARK: This member's lineage
