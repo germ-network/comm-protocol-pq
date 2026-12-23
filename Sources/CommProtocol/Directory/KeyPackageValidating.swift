@@ -81,6 +81,11 @@ extension IdentityDescriptor {
 	package func prejoinCredential(
 		for leafKey: Data, signedBy signingKey: IdentitySigningKey
 	) throws -> (type: UInt16, content: Data)? {
-		fatalError("unimplemented")
+		guard let type = key.suite.credentialType,
+			let credential = try LeafCredential(
+				leafKey: leafKey, leafKeyScheme: SignatureScheme.mldsa65.rawValue,
+				context: .prejoin, descriptor: self, identityKey: signingKey)
+		else { return nil }
+		return (type, try StrictCBOR.encode(credential))
 	}
 }

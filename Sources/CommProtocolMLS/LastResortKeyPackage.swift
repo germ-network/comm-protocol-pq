@@ -38,6 +38,69 @@ extension KeyPackagePublication {
 	public static func makeLastResort(
 		relay: String, descriptor: IdentityDescriptor, signingKey: IdentitySigningKey
 	) throws -> (publication: KeyPackagePublication, ownKeyPackage: OwnKeyPackage)? {
-		fatalError("unimplemented")
+		let signatureKey = try MLDSA65.PrivateKey()
+		let leafKey = signatureKey.publicKey.rawRepresentation
+		guard
+			let (credentialType, credential) = try descriptor.prejoinCredential(
+				for: leafKey, signedBy: signingKey)
+		else { return nil }
+		let (initSecretKey, initKey) = try sessionProvider.hpkeGenerateKeyPair()
+		let (encryptionSecretKey, encryptionKey) =
+			try sessionProvider.hpkeGenerateKeyPair()
+		let signatureSecretKey = try MLS.SignatureSecretKey(signatureKey.seedRepresentation)
+
+		// "GREASE values added to LeafNode.extensions need to be reflected in
+		// LeafNode.capabilities.extensions" (RFC 9420 section 13.5).
+		let unknownExtension = MLS.Extension(
+			type: .init(rawValue: randomGREASEValue()), data: Data())
+		let (keyPackages, carrier) = try MLS.Slim.KeyPackage.makeBatch(
+			[
+				.init(
+					initKey: initKey, encryptionKey: encryptionKey,
+					lifetime: .init(notBefore: 0, notAfter: .max),
+					capabilities: .init(
+						versions: [.mls10],
+						cipherSuites: [
+							.init(id: randomGREASEValue()),
+							sessionProvider.cipherSuite,
+						],
+						extensions: [
+							unknownExtension.type,
+							MLS.Slim.Draft01.ExtensionType.slimMLS,
+						],
+						proposals: [.init(rawValue: randomGREASEValue())],
+						credentials: [
+							.init(rawValue: randomGREASEValue()),
+							.init(rawValue: credentialType),
+						]),
+					leafExtensions: [unknownExtension],
+					outerExtensions: [unknownExtension])
+			],
+			signatureKey: .init(leafKey),
+			credential: .other(type: .init(rawValue: credentialType), data: credential),
+			sign: {
+				try sessionProvider.sign(
+					privateKey: signatureSecretKey, content: $0.signContent)
+			}, using: sessionProvider)
+
+		let own = OwnKeyPackage(
+			keyPackage: try MLS.Slim.Message.keyPackage(keyPackages[0]).mlsEncoded(),
+			objects: try carrier.hpkePublicKeys.map { try $0.mlsEncoded() }
+				+ carrier.signaturePublicKeys.map { try $0.mlsEncoded() }
+				+ carrier.credentials.map { try $0.mlsEncoded() }
+				+ carrier.signatures.map { try $0.mlsEncoded() },
+			initKey: initSecretKey.data.withUnsafeBytes { Data($0) },
+			encryptionKey: encryptionSecretKey.data.withUnsafeBytes { Data($0) },
+			signatureKey: signatureKey.seedRepresentation)
+		return KeyPackagePublication(
+			keyPackage: own.keyPackage, objects: own.objects, relay: relay,
+			descriptor: descriptor, signingKey: signingKey
+		).map { ($0, own) }
 	}
+}
+
+/// Returns one of the values that RFC 9420 section 13.5 reserves, 0x0A0A to 0xEAEA. A peer that
+/// doesn't ignore unknown values then fails on every KeyPackage, not only on future ones.
+private func randomGREASEValue() -> UInt16 {
+	0x0A0A + 0x1010 * .random(in: 0..<15)
 }
