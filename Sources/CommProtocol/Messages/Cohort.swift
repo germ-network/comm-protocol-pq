@@ -13,6 +13,6 @@ struct Cohort: Hashable, Sendable {
 
 	/// Returns the index of `member`, or `nil` if it is not in the cohort.
 	func index(of member: DID) -> UInt64? {
-		fatalError("unimplemented")
+		members.firstIndex(of: member).map(UInt64.init)
 	}
 }
