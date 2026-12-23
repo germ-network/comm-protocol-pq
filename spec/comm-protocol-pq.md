@@ -1039,9 +1039,10 @@ members take turns making commits with an UpdatePath.
   changes its leaf key. The new leaf key is bound by the framing signature under the leaf's
   current key ([SLIM] Section 9.4), so the credential certifies the leaf's chain root: the
   key the leaf held when it entered the group. A first commit carries no new credential.
-- A member that takes up a new identity key presents a new `2p_mls(group_id)` credential,
-  which certifies the leaf's new key directly (Section 11.2). Any change of credential
-  certifies the leaf's key directly; only an unchanged credential is carried by the chain.
+- A member that takes up a new descriptor, whether or not its key is new, presents a new
+  `2p_mls(group_id)` credential, which certifies the leaf's new key directly (Section 11.2).
+  Any change of credential certifies the leaf's key directly; only an unchanged credential
+  is carried by the chain.
 - A member records, for each leaf, the credential that the leaf's key chains from. A
   restore or a move to a new device carries this record. A member checks each link once,
   as it processes the commit that makes it. This is how a kept credential's identifiers
@@ -1222,8 +1223,8 @@ cannot yet resolve it holds the commit and fetches the record again.
 1. have the same `(claim_tag, subject)`;
 2. have the same context, or move once from `prejoin` to this session's context with a
    fresh leaf key. A kept leaf key keeps a byte-identical credential. In a 1:1 session a
-   credential is replaced only when the leaf takes up a new identity key, and the new
-   credential certifies the leaf's new key;
+   credential is replaced only when the leaf takes up a new descriptor, whether or not its key
+   is new, and the new credential certifies the leaf's new key;
 3. if its IdentityDescriptorRef differs, be in the same lineage at a strictly greater
    depth. An equal or lower depth is a rollback, and a different lineage is invalid. A
    leaf may move several depths at once. No SuccessionProof is carried or checked:
