@@ -1998,11 +1998,13 @@ far in the future ([ATPROTO], Section 6.4). A reader that accepts one all the sa
 with the repository key or left behind when the repository was restored, then sees every
 honest new lineage as stale. Changes within the pinned lineage still pass. The application
 can accept the new lineage as a discontinuous change (Section 6.2), which also resets the
-pinned `rev`; until it does, the DID has no usable binding. The cost is that a truly stale
-record can be accepted the same way, so the application should show that the record looks
-stale. A lineage already seen superseded is always refused: if the far-future commit carried
-an attacker's identity key and the reader accepted it, the owner recovers with a new
-lineage, as after any forged change.
+pinned `rev`; until it does, the DID has no usable binding. While any monitor that the reader
+asks still serves the far-future record, that record wins over the owner's new lineage
+(Section 6.2), so the application isn't offered the new one until none does. The cost is
+that a truly stale record can be accepted the same way, so the application should show that
+the record looks stale. A lineage already seen superseded is always refused: if the
+far-future commit carried an attacker's identity key and the reader accepted it, the owner
+recovers with a new lineage, as after any forged change.
 
 Contact policy and the Bluesky follow graph rest on the repository signature only. A
 malicious PDS can open or close an inbox by forging them. They feed accept decisions,
