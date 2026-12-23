@@ -1,0 +1,58 @@
+[
+	{
+		"name": "a pair",
+		"dids": [
+			"did:plc:bbbbbbbbbbbbbbbbbbbbbbbb",
+			"did:plc:222222222222222222222222"
+		],
+		"members": [
+			"did:plc:222222222222222222222222",
+			"did:plc:bbbbbbbbbbbbbbbbbbbbbbbb"
+		]
+	},
+	{
+		"name": "a DID that begins another",
+		"dids": [
+			"did:web:example.com",
+			"did:web:example.co",
+			"did:web:example.com:a"
+		],
+		"members": [
+			"did:web:example.co",
+			"did:web:example.com",
+			"did:web:example.com:a"
+		]
+	},
+	{
+		"name": "methods, digits and letter case",
+		"dids": [
+			"did:web:Example.com",
+			"did:web:example.com",
+			"did:plc:z",
+			"did:plc:2",
+			"did:web:2.example"
+		],
+		"members": [
+			"did:plc:2",
+			"did:plc:z",
+			"did:web:2.example",
+			"did:web:Example.com",
+			"did:web:example.com"
+		]
+	},
+	{
+		"name": "beyond ASCII",
+		"dids": [
+			"did:x:\ud800\udc00",
+			"did:x:\ufffd",
+			"did:x:\u00e9",
+			"did:x:e\u0301"
+		],
+		"members": [
+			"did:x:e\u0301",
+			"did:x:\u00e9",
+			"did:x:\ufffd",
+			"did:x:\ud800\udc00"
+		]
+	}
+]
