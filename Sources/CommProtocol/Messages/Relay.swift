@@ -22,7 +22,7 @@ public enum Retention {
 	public static func keyDeletionDeadline(
 		forKeyPackageReplacedAt replacedAt: Date
 	) -> Date {
-		replacedAt
+		replacedAt + 86_400 + absenceHorizon
 	}
 }
 

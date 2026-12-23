@@ -20,6 +20,7 @@ public enum RotationSchedule {
 		after last: Date, minimumWait: TimeInterval, meanExtraWait: TimeInterval,
 		using source: inout some RandomNumberGenerator
 	) -> Date {
-		last
+		let share = Double.random(in: 0..<1, using: &source)
+		return last + minimumWait - meanExtraWait * log(1 - share)
 	}
 }
