@@ -230,9 +230,6 @@ change of suite never goes to a lower number. Newer is not necessarily stronger.
 | 0 | SHA-256 | Ed25519 (`0x0807`) | atproto | verify-only migration root (Section 7) |
 | 1 | SHA-256 | ML-DSA-65 (`0x0905`) [FIPS204] | atproto | v1 |
 
-[Editor's note: `0x0905` for ML-DSA-65 is the value requested in the TLS ML-DSA draft and is
-provisional until registered.]
-
 **Suite 0** is the predecessor protocol's classical key, read as an IdentityDescriptor. A
 suite-0 descriptor is only ever derived from the predecessor's directory (Section 7.1). It
 is always a genesis, with no authority, and is the `from` of hops to depth-1 descriptors
