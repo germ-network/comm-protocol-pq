@@ -4,6 +4,8 @@
 /// compared with, store nothing and read again. A reader that gets none has "no usable binding": it
 /// keeps its pin, starts no session with the DID, and shows existing ones as unverified (spec
 /// section 6.2).
+///
+/// Get one only by reading: a case made from a stored pin doesn't tell that its key is held.
 public enum KeyRecordReading: Hashable, Sendable {
 	/// The key is the pinned one or its continuous successor, or the first that the reader sees.
 	case accepted(Pin)
