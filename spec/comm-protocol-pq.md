@@ -1727,7 +1727,8 @@ Supply = [+ [
 ```
 
 Each key, with the host and expiry it sits under, is one `Grant`. Keys stay independent,
-so the relay may mint them. A receiver skips a group it cannot decode and keeps the rest.
+so the relay may mint them. A receiver skips a group it cannot decode, whether a host's or
+an expiry's, and keeps the rest.
 
 **Supply.** No signal reports a member's supply. Each grant in a member's slice is that
 member's alone, so a delivery to it tells the issuer that the member has spent it. A
