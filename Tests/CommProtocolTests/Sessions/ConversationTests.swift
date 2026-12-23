@@ -156,23 +156,18 @@ struct ConversationTests {
 		try expectNoChange(alice, .noSession) { try $0.say("Hi") }
 		var founder = alice
 		try founder.start(with: bob)
+		founder.chat.peerRelay = nil
 		try expectNoChange(founder, .unreachable) { try $0.say("Hi") }
-	}
-
-	@Test("The founder can send at first contact only once the peer has written")
-	func waitsForFirstAnswer() throws {
-		var (alice, bob) = try makeStrangers()
-		try alice.start(with: bob)
-		try alice.deliver(to: &bob)
-		#expect(throws: ConversationError.unreachable) { try alice.say("Hi") }
-
-		try bob.accept(from: alice)
-		#expect(throws: ConversationError.unreachable) { try alice.say("Hi") }
-		try bob.say("Hello")
-		try bob.deliver(to: &alice)
-		try alice.say("Hi")
-		try alice.deliver(to: &bob)
-		#expect(bob.chat.texts == ["Hello", "Hi"])
+		// An audio body without an attachment, which every receiver ignores.
+		let ignored = try #require(
+			Content(
+				salt: Data(count: 16), sentAt: 0,
+				body: Body(.unrenderable(type: 3))))
+		try expectNoChange(alice, nil) {
+			try $0.chat.startSession(
+				with: bob.records(), from: $0.member.published, sending: ignored,
+				drawingOn: &$0.pool, by: scheme, now: midnight)
+		}
 	}
 
 	@Test(
@@ -210,7 +205,7 @@ struct ConversationTests {
 
 		let once = bob
 		bob.chat.receive(
-			try #require(delivery.body), at: try #require(delivery.key),
+			try #require(delivery.body), through: .mailbox(try #require(delivery.key)),
 			by: bob.scheme(),
 			now: midnight)
 		#expect(try bob.chat.snapshot == once.chat.snapshot)
@@ -332,7 +327,9 @@ struct ConversationTests {
 
 		// A body that no session opens tells nothing of what Alice has left.
 		let bobs = bob.chat.grants.standingGrant
-		bob.chat.receive(Data("later".utf8), at: bobs, by: bob.scheme(), now: midnight)
+		bob.chat.receive(
+			Data("later".utf8), through: .mailbox(bobs), by: bob.scheme(), now: midnight
+		)
 		#expect(bob.chat.stalledSince != nil)
 		try bob.say("Here")
 		#expect(try bob.chat.deliveries.last?.frame?.grants == [:])
@@ -401,7 +398,8 @@ struct ConversationTests {
 
 		let before = alice
 		alice.chat.receive(
-			body, at: MailboxKey(number: 250), by: alice.scheme(), now: midnight)
+			body, through: .mailbox(MailboxKey(number: 250)), by: alice.scheme(),
+			now: midnight)
 		#expect(try alice.chat.snapshot == before.chat.snapshot)
 		try alice.receive(delivery)
 		#expect(alice.chat.texts == ["Hi"])
@@ -472,16 +470,17 @@ struct ConversationTests {
 				now: midnight)
 			return (true, isIn)
 		}
-		func through(_ route: WelcomeRoute) -> (inout Side, Data) -> Void {
+		func through(_ route: DeliveryRoute) -> (inout Side, Data) -> Void {
 			{
 				$0.chat.receive(
-					welcome: $1, through: route, by: $0.scheme(), now: midnight)
+					$1, through: route, by: $0.scheme(), now: midnight)
 			}
 		}
 		func at(_ key: UInt8) -> (inout Side, Data) -> Void {
 			{
 				$0.chat.receive(
-					$1, at: MailboxKey(number: key), by: $0.scheme(),
+					$1, through: .mailbox(MailboxKey(number: key)),
+					by: $0.scheme(),
 					now: midnight)
 			}
 		}

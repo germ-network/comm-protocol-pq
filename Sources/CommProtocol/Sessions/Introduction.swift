@@ -1,3 +1,5 @@
+import Foundation
+
 /// What the founder of a session tells the recipient in the Welcome, so that the recipient can
 /// reach the founder before any other message.
 ///
@@ -11,15 +13,21 @@ struct Introduction: Hashable, Sendable {
 	let grants: [UInt64: Supply]
 	/// The founder's standing grant in the cohort.
 	let standingGrant: MailboxKey
+	/// The encoded envelope of the first frame that the founder sends in the session, or `nil` if
+	/// the Welcome brings none. Take it like any other frame of the session, once that is accepted.
+	///
+	/// It may not parse, which does not make the introduction invalid.
+	let firstFrame: Data?
 
 	/// Creates the introduction of a session to found, or returns `nil` if `grants` or a supply in
 	/// it is empty, which the wire format can't express.
-	init?(grants: [UInt64: Supply], standingGrant: MailboxKey) {
+	init?(grants: [UInt64: Supply], standingGrant: MailboxKey, firstFrame: Data? = nil) {
 		guard !grants.isEmpty, grants.values.allSatisfy({ !$0.grants.isEmpty }) else {
 			return nil
 		}
 		self.grants = grants
 		self.standingGrant = standingGrant
+		self.firstFrame = firstFrame
 	}
 }
 
@@ -30,12 +38,14 @@ extension Introduction: Codable {
 		// 1 is reserved for links.
 		case grants = 2
 		case standingGrant = 3
+		case firstFrame = 4
 	}
 
 	init(from decoder: any Decoder) throws {
 		let container = try decoder.integerKeyedContainer(keyedBy: CodingKeys.self)
 		grants = try container.decodeMemberMap(Supply.self, forKey: .grants)
 		standingGrant = try container.decode(MailboxKey.self, forKey: .standingGrant)
+		firstFrame = nil
 		guard !grants.isEmpty else {
 			throw DecodingError.dataCorruptedError(
 				forKey: .grants, in: container,

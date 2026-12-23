@@ -10,6 +10,7 @@ struct IntroductionTests {
 		let name: String
 		let grants: [CohortEnvelopeTests.Vector.Given]
 		let standingGrant: HexData
+		let firstFrame: HexData?
 		let encoded: HexData
 	}
 
@@ -40,7 +41,8 @@ struct IntroductionTests {
 			let introduction = try #require(
 				Introduction(
 					grants: CohortEnvelopeTests.supplies(vector.grants),
-					standingGrant: standingGrant))
+					standingGrant: standingGrant,
+					firstFrame: vector.firstFrame?.bytes))
 			let name = Comment(rawValue: vector.name)
 			#expect(try StrictCBOR.encode(introduction) == vector.encoded.bytes, name)
 			let decoded = try StrictCBOR.decode(
@@ -59,7 +61,7 @@ struct IntroductionTests {
 			try decode(
 				.map([
 					(1, [0]), (2, .map([(0, supply)])), (3, standingGrant),
-					(4, .null), (-1, .text("x")),
+					(5, .null), (-1, .text("x")),
 				])) == known)
 	}
 
@@ -99,6 +101,13 @@ struct IntroductionTests {
 		for (fault, item) in broken {
 			#expect(throws: DecodingError.self, "\(fault)") { try decode(item) }
 		}
+	}
+
+	@Test(
+		"A first frame is kept byte for byte even if it is no envelope, and must be a byte string"
+	)
+	func keepsFirstFrame() throws {
+		Issue.record("unimplemented")
 	}
 
 	@Test("A supply that cannot be read leaves the rest of the introduction readable")

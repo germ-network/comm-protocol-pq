@@ -165,12 +165,14 @@ struct PooledSession<Group: SessionGroup>: Codable, Sendable {
 	var id: Data { session.group.ownLeaf.groupID }
 }
 
-/// How a Welcome came that was not delivered to a mailbox of the conversation.
-public enum WelcomeRoute: Hashable, Sendable {
-	/// Through the peer's DID mailbox. `isAdmitted` tells whether this member's current contact
-	/// policy admits the peer.
+/// The way a body came to this member.
+public enum DeliveryRoute: Hashable, Sendable {
+	/// To the mailbox of a grant or a standing grant that this member gave the peer, by its key.
+	case mailbox(MailboxKey)
+	/// To the mailbox that this member's relay keeps for the peer's DID. `isAdmitted` tells whether
+	/// this member's current contact policy admits the peer.
 	case didMailbox(isAdmitted: Bool)
-	/// At a mailbox grant of the predecessor protocol, which "bypasses the DID mailbox and contact
+	/// To a mailbox grant of the predecessor protocol, which "bypasses the DID mailbox and contact
 	/// policy" (spec section 7.3).
 	case predecessorGrant
 }
@@ -204,23 +206,26 @@ public struct PendingWelcome: Codable, Identifiable, Sendable {
 /// It is kept whole, not opened: whatever it would change, the peer's leaf included, waits with it.
 struct HeldBody: Codable, Sendable {
 	let body: Data
-	/// The key of the mailbox it came to.
-	let key: MailboxKey
+	/// The key of the mailbox it came to, or `nil` for the DID mailbox. It may then belong to a
+	/// Welcome that this member never accepts.
+	let key: MailboxKey?
 	let receivedAt: Date
 }
 
 /// Something to deliver to the peer's relay.
 public enum Delivery: Codable, Hashable, Sendable {
-	/// A message.
+	/// A message, to the peer's DID mailbox if the address is `nil`. That is at the relay the peer's
+	/// current KeyPackage record names.
 	///
 	/// If the relay refuses it, the message is lost, and the peer's next acknowledgement tells so.
-	case message(Data, to: DeliveryAddress)
+	case message(Data, to: DeliveryAddress?)
 	/// The Welcome to a session that this member founded, through a standing grant or, if that is
 	/// `nil`, the peer's DID mailbox.
 	///
 	/// If the relay refuses it, try again or start another session. Leave it here until then: once it
 	/// is too late to deliver it, `discardExpired` removes it, and `needsSession` is then true if that
-	/// session was the active one.
+	/// session was the active one. A first message in it is then lost too. The peer's next
+	/// acknowledgement tells so, and only the user sends it again.
 	case welcome(OutgoingWelcome, through: MailboxKey?)
 }
 
@@ -245,8 +250,7 @@ public enum ConversationError: Error, Hashable, Sendable {
 	case noGrants
 	/// No session may be used to send. Start one.
 	case noSession
-	/// This member holds no grant from the peer, which gives some in its first message, or only the
-	/// standing grant while `peerRelay` is `nil`.
+	/// This member holds no grant from the peer, and `peerRelay`, which it needs then, is `nil`.
 	case unreachable
 	/// The session scheme made a leaf that this protocol does not allow.
 	case invalidLeaf

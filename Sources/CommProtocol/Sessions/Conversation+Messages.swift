@@ -69,18 +69,38 @@ extension Conversation {
 
 	// MARK: Receiving
 
-	/// Takes a body that was delivered to a mailbox of this conversation, whether a message or a
-	/// Welcome.
+	/// Takes a body from the peer, whether a message or a Welcome.
 	///
 	/// A message goes to `messages`, or if its session is over to `doubtfulWrites`. What can't be
 	/// taken yet is held, and tried again by each call that could change that. A Welcome goes to
-	/// `welcomes`.
+	/// `welcomes`. A message may come before the Welcome to its session, and waits until that is
+	/// accepted.
 	///
 	/// Acknowledge it to the relay once the conversation is stored.
 	///
-	/// - Parameter key: The key of the mailbox. A body at one that isn't in `grants.ownMailboxKeys` is
-	///   ignored.
+	/// - Parameters:
+	///   - body: The body, without the relay's signed payload that wraps one at a DID mailbox.
+	///   - route: The way it came. A body at a mailbox whose key isn't in `grants.ownMailboxKeys` is
+	///     ignored, and so is a message at the DID mailbox of a peer that isn't admitted. A Welcome of
+	///     such a peer is disposed of. At a predecessor's grant, only a Welcome is kept to wait.
 	public mutating func receive(
+		_ body: Data, through route: DeliveryRoute, by scheme: some SessionScheme<Group>,
+		now: Date
+	) {
+		switch route {
+		case .mailbox(let key): receive(body, at: key, by: scheme, now: now)
+		case .didMailbox(let isAdmitted):
+			receive(
+				welcome: body, isAdmitted: isAdmitted, bypassingPolicy: false,
+				by: scheme, now: now)
+		case .predecessorGrant:
+			receive(
+				welcome: body, isAdmitted: true, bypassingPolicy: true, by: scheme,
+				now: now)
+		}
+	}
+
+	private mutating func receive(
 		_ body: Data, at key: MailboxKey, by scheme: some SessionScheme<Group>, now: Date
 	) {
 		discardExpired(now: now)
@@ -101,21 +121,13 @@ extension Conversation {
 		}
 	}
 
-	/// Takes a Welcome that came another way than to a mailbox of this conversation.
-	///
-	/// - Parameter welcome: The Welcome. The relay's signed payload is taken off.
-	public mutating func receive(
-		welcome: Data, through route: WelcomeRoute, by scheme: some SessionScheme<Group>,
-		now: Date
+	private mutating func receive(
+		welcome: Data, isAdmitted: Bool, bypassingPolicy: Bool,
+		by scheme: some SessionScheme<Group>, now: Date
 	) {
 		discardExpired(now: now)
 		guard let welcome = scheme.inspect(welcome) else { return }
-		switch route {
-		case .didMailbox(let isAdmitted):
-			hold(welcome, isAdmitted: isAdmitted, bypassingPolicy: false, now: now)
-		case .predecessorGrant:
-			hold(welcome, isAdmitted: true, bypassingPolicy: true, now: now)
-		}
+		hold(welcome, isAdmitted: isAdmitted, bypassingPolicy: bypassingPolicy, now: now)
 	}
 
 	private mutating func hold(
@@ -188,7 +200,9 @@ extension Conversation {
 			sessions[index].session = session
 			if !sessions[index].isOver {
 				recordUse(ofSessionAt: index, now: now)
-				grants.recordDelivery(to: arrived.key, from: peerIndex)
+				if let key = arrived.key {
+					grants.recordDelivery(to: key, from: peerIndex)
+				}
 			}
 			takenBodies[Self.digest(of: arrived.body)] = now
 			if let frame = opened.frame {
@@ -277,6 +291,9 @@ extension Conversation {
 	/// If a Welcome is pending, they may be waiting for that. Otherwise read the peer's records again
 	/// and call `refresh`. After a wait of the application's choosing, start a new session; the
 	/// messages stay held (spec section 14.11).
+	///
+	/// While this member is in no session that isn't over, what came through the DID mailbox doesn't
+	/// count: only a Welcome helps with that, and this member may have declined it.
 	///
 	/// - Complexity: O(*n*) in the number of sessions and of messages held.
 	public var stalledSince: Date? {

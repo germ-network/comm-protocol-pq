@@ -101,15 +101,20 @@ struct GrantBookHolderTests {
 		#expect(book.heldStandingGrant(from: 1) == MailboxKey(number: 103))
 	}
 
-	@Test("A member's new stream can replace its standing grant from frame 1")
-	func newStreamReplacesStandingGrant() throws {
+	@Test(
+		"A member's new stream leaves nothing held from it, and can bring a standing grant from frame 1"
+	)
+	func newStreamDropsWhatIsHeld() throws {
 		var book = book
 		for member: UInt64 in [1, 2] {
 			book.receive(
 				standingGrant: MailboxKey(number: 101), from: member, inFrame: 9)
+			book.receive(grants: [0: Supply(grants(1...2))], from: member)
 		}
 		book.restartStream(of: 1)
-		#expect(book.heldStandingGrant(from: 1) == MailboxKey(number: 101))
+		#expect(book.heldStandingGrant(from: 1) == nil)
+		#expect(book.takeAddress(for: 1, now: midnight) == nil)
+		#expect(taken(from: &book, for: 2) == Set(grants(1...2)))
 		for member: UInt64 in [1, 2] {
 			book.receive(
 				standingGrant: MailboxKey(number: 102), from: member, inFrame: 1)
