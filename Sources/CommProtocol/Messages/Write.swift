@@ -1,0 +1,67 @@
+import Foundation
+
+/// Names a write to a message by its cohort, sender and content.
+struct MessageRef: Hashable, Sendable {
+	/// The reference as it is carried: the number of the hash, which is 1, then the digest.
+	let bytes: Data
+
+	/// Creates a reference from its encoding, or returns `nil` unless `bytes` are the number 1
+	/// and a 32-byte digest, "the only value for this content format".
+	init?(_ bytes: Data) {
+		fatalError("not implemented")
+	}
+}
+
+/// Encodes as a byte string.
+extension MessageRef: Codable {
+	init(from decoder: any Decoder) throws {
+		fatalError("not implemented")
+	}
+
+	func encode(to encoder: any Encoder) throws {
+		fatalError("not implemented")
+	}
+}
+
+/// A content as one member of a cohort wrote it, with its place among that member's writes.
+struct Write: Codable, Hashable, Sendable {
+	/// Who wrote it, as the session authenticates.
+	let author: DID
+	/// What it wrote.
+	let content: Content
+	/// What later writes, replies and reactions name it by.
+	let reference: MessageRef
+	/// The place of the frame's view among the views of the author's streams.
+	let viewOrdinal: UInt64
+	/// The frame's number in that stream.
+	let seq: UInt64
+
+	/// Reads the content of a frame, or throws if a receiver ignores it.
+	///
+	/// The reference covers `encoded` byte for byte, unknown keys included.
+	///
+	/// - Parameters:
+	///   - encoded: `CohortEnvelope.content`, as received or as sent.
+	///   - author: The frame's sender, a member of `cohort`.
+	///   - cohort: The cohort it was sent to.
+	///   - viewOrdinal: `StreamBook.viewOrdinal(for:)` of the sender, asked after
+	///     `StreamBook.receive`. If that is `nil`, ignore the content. For this member's own
+	///     frames, the number of lineages it sent to the cohort under before the current one.
+	///   - seq: The frame's number.
+	init(_ encoded: Data, by author: DID, in cohort: Cohort, viewOrdinal: UInt64, seq: UInt64)
+		throws
+	{
+		fatalError("not implemented")
+	}
+}
+
+extension Write: Comparable {
+	/// Returns whether `rhs` is the later write, for two by one author.
+	///
+	/// "Writes to a slot are ordered by (lineage order, `seq`)". A change of lineage always starts
+	/// a new view, so views are in lineage order. Two frames can carry one `seq`; then the greater
+	/// reference is the later, so that every receiver settles on the same one.
+	static func < (lhs: Write, rhs: Write) -> Bool {
+		fatalError("not implemented")
+	}
+}
