@@ -923,7 +923,7 @@ members take turns making commits with an UpdatePath.
 - A leaf keeps its KeyPackage's `prejoin` credential, byte-identical, when a commit
   changes its leaf key. The new leaf key is bound by the framing signature under the leaf's
   current key ([SLIM] Section 9.4), so the credential certifies the leaf's chain root: the
-  key the leaf held at epoch 0. A first commit carries no new credential.
+  key the leaf held when it entered the group. A first commit carries no new credential.
 - A member that takes up a new identity key presents a new `2p_mls(group_id)` credential,
   which certifies the leaf's new key directly (Section 11.2). Any change of credential
   certifies the leaf's key directly; only an unchanged credential is carried by the chain.
@@ -1056,9 +1056,9 @@ cannot yet resolve it holds the commit and fetches the record again.
    `bundle_id`), or `prejoin` on a leaf whose credential has never been replaced.
 6. No two leaves share a `(claim_tag, subject)`. An Add that would create a second is
    invalid.
-7. At epoch 0, each leaf's key is the key its credential signs. In a 1:1 session, a
-   commit's leaf key is not a published KeyPackage key, nor a key that leaf has held
-   before.
+7. When a leaf enters the group, its key is the key its credential signs. In a 1:1
+   session, the leaf key in a commit's UpdatePath is not a published KeyPackage key, nor a
+   key that leaf has held before.
 
 **Replacing a leaf.** A new credential for an existing leaf MUST:
 
