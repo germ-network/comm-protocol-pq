@@ -27,7 +27,7 @@ enum KeyRecordReading: Hashable, Sendable {
 extension KeyRecordReading {
 	/// Reads the key record of `did` by spec section 6.2, or returns `nil` if none of `records` is
 	/// usable: each is invalid, below the pin in counter, format version or depth, or of a superseded
-	/// lineage.
+	/// lineage, or `pin` is of another DID.
 	///
 	/// Of several others it takes the one with the highest counter in each lineage, and of those
 	/// the one from the latest commit, even if that is stale.
@@ -47,6 +47,116 @@ extension KeyRecordReading {
 		comparedWith pin: Pin?,
 		isEndorsed: (SuccessionHop) -> Bool
 	) {
-		fatalError("unimplemented")
+		guard
+			let record = records.first.flatMap({ ValidKeyRecord($0, of: did) }),
+			pin.map(record.isAcceptable) ?? true
+		else { return nil }
+		let unlinked = record.pin(replacing: pin, predecessors: [])
+		guard let pin else {
+			self = .accepted(unlinked)
+			return
+		}
+		guard record.isOfLineage(of: pin) else {
+			let isLater = pin.revision.map { record.revision > $0 } ?? true
+			self = isLater ? .discontinuous(unlinked) : .stale(accepting: unlinked)
+			return
+		}
+		var predecessors = pin.continuousPredecessors
+		guard record.descriptor != pin.descriptor else {
+			self = .accepted(record.pin(replacing: pin, predecessors: predecessors))
+			return
+		}
+
+		switch Continuity.classify(
+			from: pin.descriptor, to: record.descriptor, through: record.hops,
+			isEndorsed: isEndorsed)
+		{
+		case .continuous:
+			// The hops before the pinned key are not verified.
+			let followed =
+				record.hops.map(\.predecessor).reversed()
+				.prefix { $0 != pin.descriptor } + [pin.descriptor]
+			predecessors.formUnion(followed.map(\.reference))
+			self = .accepted(record.pin(replacing: pin, predecessors: predecessors))
+		case .unendorsed(let hops):
+			self = .unendorsed(hops, holding: pin.holding, accepting: unlinked)
+		case .discontinuous:
+			self = .discontinuous(unlinked)
+		}
+	}
+}
+
+/// A key record that is valid for the DID it was read for, whatever the reader's pin.
+private struct ValidKeyRecord {
+	let descriptor: IdentityDescriptor
+	/// Each names the next as its successor, or `descriptor` for the last. Their signatures are
+	/// not verified.
+	let hops: [SuccessionHop]
+	let counterAndCID: Pin.AcceptedRecord
+	let formatVersion: UInt16
+	let revision: String
+
+	init?(_ verified: VerifiedRecord<CurrentKeyRecord>, of did: DID) {
+		let record = verified.record
+		guard verified.repository == did, record.did == did,
+			let descriptor = record.signedDescriptor(),
+			verified.path == .currentKey(descriptor.key.suite),
+			descriptor.claim == .atproto(did),
+			let formatVersion = record.signatures.keys.max(),
+			let hops = try? record.hops
+		else { return nil }
+		let successors = hops.dropFirst().map(\.predecessor) + [descriptor]
+		guard zip(hops, successors).allSatisfy({ $0.proof.to == $1.reference }) else {
+			return nil
+		}
+		self.descriptor = descriptor
+		self.hops = hops
+		counterAndCID = .init(counter: record.counter, cid: verified.cid)
+		self.formatVersion = formatVersion
+		revision = verified.revision
+	}
+
+	func isOfLineage(of pin: Pin) -> Bool {
+		descriptor.lineageID == pin.descriptor.lineageID
+	}
+
+	/// Returns whether `pin` is of the record's DID, and the record is neither a replay, a
+	/// downgrade nor a rollback to it. It can still be stale.
+	func isAcceptable(to pin: Pin) -> Bool {
+		guard descriptor.claim == pin.descriptor.claim else { return false }
+		guard isOfLineage(of: pin) else {
+			return !pin.supersededLineages.contains(descriptor.lineageID)
+		}
+		let isReplay = pin.keyRecord.map {
+			counterAndCID.counter <= $0.counter && counterAndCID != $0
+		}
+		return isReplay != true && formatVersion >= pin.formatVersion
+			&& (descriptor == pin.descriptor || descriptor.depth > pin.descriptor.depth)
+	}
+
+	/// Returns the pin of a reader that had `pin` and accepts this record.
+	func pin(replacing pin: Pin?, predecessors: Set<IdentityDescriptorRef>) -> Pin {
+		let ofLineage = pin.flatMap { isOfLineage(of: $0) ? $0 : nil }
+		var supersededLineages = pin?.supersededLineages ?? []
+		if let pin, ofLineage == nil {
+			supersededLineages.append(pin.descriptor.lineageID)
+		}
+		return Pin(
+			descriptor: descriptor, continuousPredecessors: predecessors,
+			keyRecord: counterAndCID, keyPackageRecord: ofLineage?.keyPackageRecord,
+			formatVersion: formatVersion,
+			revision: ofLineage?.revision.map { max($0, revision) } ?? revision,
+			supersededLineages: supersededLineages, hasSeenPostQuantumKey: true)
+	}
+}
+
+extension Pin {
+	/// This pin, for a reader that has seen a post-quantum key but not accepted it yet.
+	fileprivate var holding: Pin {
+		Pin(
+			descriptor: descriptor, continuousPredecessors: continuousPredecessors,
+			keyRecord: keyRecord, keyPackageRecord: keyPackageRecord,
+			formatVersion: formatVersion, revision: revision,
+			supersededLineages: supersededLineages, hasSeenPostQuantumKey: true)
 	}
 }
