@@ -816,7 +816,8 @@ reader:
    `….messaging.authority` of the repository of the DID `F.authority`.
 3. Checks that the record's `did` is `d`.
 4. Computes `ProofHash(P)` with the hash of `F`'s suite. The hop is endorsed if that hash
-   is in `proofs`.
+   is in `proofs`. If monitors give different records, one that lists it is enough, so an
+   authority can't take an endorsement back from a reader that is still shown it.
 5. Otherwise the hop is not endorsed. The reader MAY hold its classification for a short
    wait before treating the hop as not continuous (Section 5.3).
 
