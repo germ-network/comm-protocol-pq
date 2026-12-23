@@ -4,13 +4,8 @@ import Testing
 @testable import CommProtocol
 
 struct StreamBookTests {
-	private let lineage = Self.lineage(1)
-	private let otherLineage = Self.lineage(2)
-
-	private static func lineage(_ number: UInt8) -> LineageID {
-		let digest = Data(repeating: number, count: 32)
-		return LineageID(genesis: IdentityDescriptorRef(Data([0, 1]) + digest)!)
-	}
+	private let lineage = CommProtocolTests.lineage(1)
+	private let otherLineage = CommProtocolTests.lineage(2)
 
 	/// A sender in `lineage`, unless another is given.
 	private func sender(
@@ -195,7 +190,7 @@ struct StreamBookTests {
 		var reopened = StreamBook()
 		#expect(
 			reopened.restartStream(of: 1, from: lineage, to: lineage, atDepth: 4) == 0)
-		#expect(reopened.view(of: 1)?.ordinal == 0)
+		#expect(reopened.view(of: 1)?.ordinal == 1)
 		#expect(reopened.receive(1, from: sender(depth: 3)) == nil)
 		#expect(reopened.receive(1, from: sender(depth: 4)) != nil)
 
@@ -245,29 +240,100 @@ struct StreamBookTests {
 
 	@Test("A frame ranks in the same view whether it came before or after its view was closed")
 	func ranksLateFramesInTheirView() {
-		Issue.record("unimplemented")
+		var early = book(taking: [11])
+		#expect(early.receive(12, from: sender(depth: 3))?.viewOrdinal == 0)
+		#expect(early.viewOrdinal(for: sender(depth: 3)) == 0)
+
+		for (newLineage, depth): (LineageID, UInt64) in [(lineage, 4), (otherLineage, 0)] {
+			var late = book(taking: [11])
+			_ = late.restartStream(of: 1, from: lineage, to: newLineage, atDepth: depth)
+			#expect(late.receive(12, from: sender(depth: 3)) == nil)
+			#expect(late.viewOrdinal(for: sender(depth: 3)) == 0)
+
+			let current = sender(in: newLineage, depth: depth)
+			#expect(late.viewOrdinal(for: current) == 1)
+			#expect(late.receive(12, from: current)?.viewOrdinal == 1)
+			#expect(late.viewOrdinal(for: sender(depth: 3)) == 0)
+		}
 	}
 
 	@Test("After two reopenings in one lineage, a late frame ranks by its session's descriptor")
 	func ranksLateFramesAcrossReopenings() {
-		Issue.record("unimplemented")
+		var book = book(taking: [1])
+		_ = book.restartStream(of: 1, from: lineage, to: lineage, atDepth: 4)
+		_ = book.restartStream(of: 1, from: lineage, to: lineage, atDepth: 7)
+		let ranks: [(UInt64, UInt64)] = [
+			(0, 0), (3, 0), (4, 1), (5, 1), (6, 1), (7, 2), (8, 2),
+		]
+		for (depth, ordinal) in ranks {
+			#expect(book.viewOrdinal(for: sender(depth: depth)) == ordinal)
+			#expect(
+				book.receive(2, from: sender(depth: depth))?.viewOrdinal
+					== (ordinal == 2 ? 2 : nil))
+		}
+
+		_ = book.restartStream(of: 1, from: lineage, to: otherLineage, atDepth: 0)
+		for (depth, ordinal) in ranks {
+			#expect(book.viewOrdinal(for: sender(depth: depth)) == ordinal)
+			#expect(book.viewOrdinal(for: sender(in: otherLineage, depth: depth)) == 3)
+		}
 	}
 
 	@Test("A change accepted before any frame came still ranks the old stream's late frames")
 	func ranksLateFramesOfStreamsThatNeverSent() {
-		Issue.record("unimplemented")
+		for (newLineage, depth): (LineageID, UInt64) in [(lineage, 4), (otherLineage, 0)] {
+			var book = StreamBook()
+			_ = book.restartStream(of: 1, from: lineage, to: newLineage, atDepth: depth)
+			#expect(book.receive(1, from: sender(depth: 3)) == nil)
+			#expect(book.viewOrdinal(for: sender(depth: 3)) == 0)
+			#expect(
+				book.receive(1, from: sender(in: newLineage, depth: depth))?
+					.viewOrdinal == 1)
+		}
 	}
 
 	@Test("A stored closed view keeps its rank and none of the numbers it took")
 	func forgetsNumbersOfClosedViews() throws {
-		Issue.record("unimplemented")
+		let encoder = JSONEncoder()
+		encoder.outputFormatting = .sortedKeys
+		var open: Set<Data> = []
+		var closed: Set<Data> = []
+		for numbers: [UInt64] in [[], [1], [2, 5, 9], [.max]] {
+			var book = book(taking: numbers)
+			_ = book.restartStream(of: 1, from: lineage, to: lineage, atDepth: 4)
+			for number in numbers {
+				#expect(book.receive(number, from: sender(depth: 4)) != nil)
+			}
+			open.insert(try encoder.encode(book))
+			_ = book.restartStream(of: 1, from: lineage, to: lineage, atDepth: 7)
+			closed.insert(try encoder.encode(book))
+
+			book = try stored(book)
+			let ranks: [(UInt64, UInt64)] = [(3, 0), (4, 1), (6, 1), (7, 2)]
+			for (depth, ordinal) in ranks {
+				#expect(book.viewOrdinal(for: sender(depth: depth)) == ordinal)
+			}
+		}
+		#expect(open.count == 4)
+		#expect(closed.count == 1)
 	}
 
 	@Test(
 		"A sender has no view before its first frame, nor in a lineage that was never accepted"
 	)
 	func givesNoViewToUnknownLineages() {
-		Issue.record("unimplemented")
+		#expect(StreamBook().viewOrdinal(for: sender()) == nil)
+
+		var book = book(taking: [1])
+		#expect(book.viewOrdinal(for: sender()) == 0)
+		#expect(book.viewOrdinal(for: sender(2)) == nil)
+		#expect(book.receive(2, from: sender(in: otherLineage)) == nil)
+		#expect(book.viewOrdinal(for: sender(in: otherLineage)) == nil)
+
+		_ = book.restartStream(of: 1, from: lineage, to: otherLineage, atDepth: 0)
+		#expect(book.viewOrdinal(for: sender(in: otherLineage)) == 1)
+		#expect(book.viewOrdinal(for: sender(in: CommProtocolTests.lineage(3))) == nil)
+		#expect(book.viewOrdinal(for: sender(2, in: otherLineage)) == nil)
 	}
 
 	@Test(

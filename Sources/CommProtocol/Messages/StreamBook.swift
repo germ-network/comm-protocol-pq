@@ -71,9 +71,15 @@ struct StreamView: Codable, Sendable {
 		let upper = joinsNext ? taken[next].upperBound : seq
 		taken.replaceSubrange(merged, with: [lower...upper])
 	}
+
+	/// Forgets the numbers taken. The rest still tells which frames belong to the view.
+	fileprivate mutating func close() {
+		taken = []
+	}
 }
 
-/// The current view of each other member's stream in one cohort.
+/// The views of each other member's stream in one cohort: the current one, and what ranks the
+/// closed ones.
 struct StreamBook: Codable, Sendable {
 	/// What taking a frame into a view tells about it.
 	struct Receipt: Hashable {
@@ -83,14 +89,15 @@ struct StreamBook: Codable, Sendable {
 		let isHighest: Bool
 	}
 
-	private var views: [UInt64: StreamView] = [:]
+	/// Each member's successive views. The last one is current, and the others are closed.
+	private var views: [UInt64: [StreamView]] = [:]
 
 	/// Creates a book that has received nothing.
 	init() {}
 
 	/// Returns the current view of `member`'s stream, or `nil` if there is none yet.
 	func view(of member: UInt64) -> StreamView? {
-		views[member]
+		views[member]?.last
 	}
 
 	/// Returns the ordinal of the view that `sender`'s frames belong to, or `nil` if this member
@@ -101,7 +108,7 @@ struct StreamBook: Codable, Sendable {
 	/// after the change that closed its view. This rests on a replaced lineage never coming back,
 	/// and on `restartStream` having recorded every change.
 	func viewOrdinal(for sender: SenderContext) -> UInt64? {
-		fatalError("not implemented")
+		views[sender.member]?.last { $0.accepts(sender) }?.ordinal
 	}
 
 	/// Records the frame numbered `seq` in the current view of its sender's stream.
@@ -117,23 +124,22 @@ struct StreamBook: Codable, Sendable {
 	///   show a frame that arrives on such a session is the application's to decide"; use nothing
 	///   else in it.
 	mutating func receive(_ seq: UInt64, from sender: SenderContext) -> Receipt? {
-		var view =
-			views[sender.member]
-			?? StreamView(lineage: sender.lineage, ordinal: 0, reopenedAtDepth: nil)
+		var successive = successiveViews(of: sender.member, startingIn: sender.lineage)
+		var view = successive.removeLast()
 		guard view.accepts(sender) else { return nil }
 		let isHighest = view.highest.map { seq > $0 } ?? true
 		view.insert(seq)
-		views[sender.member] = view
+		views[sender.member] = successive + [view]
 		return Receipt(viewOrdinal: view.ordinal, isHighest: isHighest)
 	}
 
 	/// Records that this member accepted a discontinuous change of `member`'s identity key: closes
 	/// the current view and opens an empty one.
 	///
-	/// Call this and `GrantBook.restartStream(of:)` once for each accepted change, in the order
-	/// accepted and in every cohort with that DID, before reading anything the new identity key
-	/// sent. Call it even if no frame ever came, so that the old stream's late frames keep their
-	/// place.
+	/// Call this, `GrantBook.restartStream(of:)` and `SentStream.closeFrames(to:)` once for each
+	/// accepted change, in the order accepted and in every cohort with that DID, before sending to
+	/// the new identity key or reading anything it sent. Call them even if no frame ever came, so
+	/// that the old stream's late frames keep their place.
 	///
 	/// - Parameters:
 	///   - oldLineage: The lineage of the descriptor that was replaced, whether or not a frame of
@@ -147,10 +153,21 @@ struct StreamBook: Codable, Sendable {
 		of member: UInt64, from oldLineage: LineageID, to newLineage: LineageID,
 		atDepth depth: UInt64
 	) -> UInt64 {
-		let closed = views[member]
-		views[member] = StreamView(
-			lineage: newLineage, ordinal: closed.map { $0.ordinal + 1 } ?? 0,
+		var successive = successiveViews(of: member, startingIn: oldLineage)
+		var closed = successive.removeLast()
+		let holeCount = closed.holeCount
+		closed.close()
+		let opened = StreamView(
+			lineage: newLineage, ordinal: closed.ordinal + 1,
 			reopenedAtDepth: newLineage == oldLineage ? depth : nil)
-		return closed?.holeCount ?? 0
+		views[member] = successive + [closed, opened]
+		return holeCount
+	}
+
+	/// Returns the views of `member`, or if there is none yet, an empty one of `lineage`.
+	private func successiveViews(
+		of member: UInt64, startingIn lineage: LineageID
+	) -> [StreamView] {
+		views[member] ?? [StreamView(lineage: lineage, ordinal: 0, reopenedAtDepth: nil)]
 	}
 }
