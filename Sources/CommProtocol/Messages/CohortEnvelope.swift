@@ -151,7 +151,7 @@ extension KeyedDecodingContainer {
 	/// Decodes `{ + uint => Value }`, or returns an empty dictionary if the key is absent.
 	///
 	/// swift-cbor writes and reads any dictionary as a map; other coders use an array for this one.
-	fileprivate func decodeMemberMap<Value: Decodable>(
+	func decodeMemberMap<Value: Decodable>(
 		_ type: Value.Type, forKey key: Key
 	) throws -> [UInt64: Value] {
 		guard contains(key) else { return [:] }
