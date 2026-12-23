@@ -8,18 +8,30 @@ struct MessageRef: Hashable, Sendable {
 	/// Creates a reference from its encoding, or returns `nil` unless `bytes` are the number 1
 	/// and a 32-byte digest, "the only value for this content format".
 	init?(_ bytes: Data) {
-		fatalError("not implemented")
+		guard bytes.count == 34, bytes.starts(with: [0, 1]) else { return nil }
+		self.bytes = Data(bytes)
+	}
+
+	fileprivate init(digest: Data) {
+		bytes = Data([0, 1]) + digest
 	}
 }
 
 /// Encodes as a byte string.
 extension MessageRef: Codable {
 	init(from decoder: any Decoder) throws {
-		fatalError("not implemented")
+		guard let reference = Self(try decoder.byteString()) else {
+			throw DecodingError.dataCorrupted(
+				.init(
+					codingPath: decoder.codingPath,
+					debugDescription: "Not a reference to a content."))
+		}
+		self = reference
 	}
 
 	func encode(to encoder: any Encoder) throws {
-		fatalError("not implemented")
+		var container = encoder.singleValueContainer()
+		try container.encode(bytes)
 	}
 }
 
@@ -51,7 +63,19 @@ struct Write: Codable, Hashable, Sendable {
 	init(_ encoded: Data, by author: DID, in cohort: Cohort, viewOrdinal: UInt64, seq: UInt64)
 		throws
 	{
-		fatalError("not implemented")
+		content = try StrictCBOR.decode(Content.self, from: encoded)
+		self.author = author
+		self.viewOrdinal = viewOrdinal
+		self.seq = seq
+		// "The hash is fixed by the content format, not by the sender's identity-key suite".
+		reference = MessageRef(
+			digest: ProtocolSuite.suite1.hash(
+				under: .contentReference,
+				over: cohort.members.map { .bytes($0.utf8) }
+					+ [
+						.bytes(author.utf8), .bytes(content.salt),
+						.bytes(encoded),
+					]))
 	}
 }
 
