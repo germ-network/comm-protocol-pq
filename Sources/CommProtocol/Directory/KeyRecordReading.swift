@@ -82,7 +82,9 @@ extension KeyRecordReading {
 			predecessors.formUnion(followed.map(\.reference))
 			self = .accepted(record.pin(replacing: pin, predecessors: predecessors))
 		case .unendorsed(let hops):
-			self = .unendorsed(hops, holding: pin.holding, accepting: unlinked)
+			var holding = pin
+			holding.hasSeenPostQuantumKey = true
+			self = .unendorsed(hops, holding: holding, accepting: unlinked)
 		case .discontinuous:
 			self = .discontinuous(unlinked)
 		}
@@ -159,17 +161,6 @@ private struct ValidKeyRecord {
 			keyRecord: counterAndCID, keyPackageRecord: ofLineage?.keyPackageRecord,
 			formatVersion: formatVersion,
 			revision: ofLineage?.revision.map { max($0, revision) } ?? revision,
-			supersededLineages: supersededLineages, hasSeenPostQuantumKey: true)
-	}
-}
-
-extension Pin {
-	/// This pin, for a reader that has seen a post-quantum key but not accepted it yet.
-	fileprivate var holding: Pin {
-		Pin(
-			descriptor: descriptor, continuousPredecessors: continuousPredecessors,
-			keyRecord: keyRecord, keyPackageRecord: keyPackageRecord,
-			formatVersion: formatVersion, revision: revision,
 			supersededLineages: supersededLineages, hasSeenPostQuantumKey: true)
 	}
 }
