@@ -1063,8 +1063,10 @@ cannot yet resolve it holds the commit and fetches the record again.
 6. No two leaves share a `(claim_tag, subject)`. An Add that would create a second is
    invalid.
 7. When a leaf enters the group, its key is the key its credential signs. In a 1:1
-   session, the leaf key in a commit's UpdatePath is not a published KeyPackage key, nor a
-   key that leaf has held before.
+   session, a member's first commit with an UpdatePath changes its leaf key, and a later
+   commit may keep it. A commit that changes the key moves to one that leaf has not held
+   before. A member MUST NOT move its leaf to a key it has published in a KeyPackage; the
+   other member cannot check this.
 
 **Replacing a leaf.** A new credential for an existing leaf MUST:
 
