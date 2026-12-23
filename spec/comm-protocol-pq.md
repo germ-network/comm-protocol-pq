@@ -1560,7 +1560,7 @@ carries `external` and no `content`; a receiver ignores a write whose type-3 Bod
 `content` or lacks `external`, and still processes the frame's `seq` and `acks`. Mentions
 are carried inside type 2 Markdown.
 
-**Slots.** Every message is a slot. A reaction slot is (target MessageRef, reacting DID).
+**Slots.** Every message is a slot. A reaction slot is (target message, reacting DID).
 Every Content writes one slot's full current state:
 
 | Operation | Write |
@@ -1578,8 +1578,11 @@ Every Content writes one slot's full current state:
   plays no part in ordering.
 - `replaces` names the oldest instance of the slot the writer knows; an older one may
   exist. Receivers join instances into one slot by their `replaces` links.
-- A `replaces` or `inReplyTo` naming an unknown slot is legitimate; the write creates the
-  slot.
+- `inReplyTo` names one instance of its target, whichever the writer chooses of those it
+  holds. While a receiver doesn't hold that instance, it can't tell which message is meant,
+  since another write's `replaces` doesn't show who wrote the one it names. It shows such a
+  reply without its link, and does not show such a reaction.
+- A `replaces` naming an unknown slot is legitimate; the write creates the slot.
 - **The latest write wins.** Writes to a slot are ordered by (lineage order, `seq`) of the
   writing DID. Of two with the same `seq`, the one whose MessageRef is bytewise greater is the
   later. Full-state writes are idempotent, so a lost write is fixed by any later
@@ -1607,8 +1610,8 @@ whether it arrives before or after the change. Receivers that judged a change di
 still order writes differently, and so can the writer, which numbers a lineage as one stream.
 This is accepted.
 
-A DID has one reaction per message: a reaction slot holds one reaction. Several would need
-a set encoding.
+A DID has one reaction per message: of its reactions to any instance of the message that the
+receiver holds, the latest counts. Several would need a set encoding.
 
 Not supported: delete and unlike (removing a reaction is an empty write), expiry,
 multipart bodies (a message has one Body with at most one attachment), MIMI topics
