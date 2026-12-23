@@ -231,8 +231,8 @@ public enum Delivery: Codable, Hashable, Sendable {
 	/// `nil`, the peer's DID mailbox.
 	///
 	/// If the relay refuses it, try again or start another session. Leave it here until then: once it
-	/// is too late to deliver it, `discardExpired` removes it, and `needsSession` is then true if that
-	/// session was the active one. A first message in it is then lost too. The peer's next
+	/// is too late to deliver it, `discardExpired` removes it, and `needsSession(as:)` is then true
+	/// if that session was the active one. A first message in it is then lost too. The peer's next
 	/// acknowledgement tells so, and only the user sends it again.
 	case welcome(OutgoingWelcome, through: MailboxKey?)
 }
@@ -256,7 +256,7 @@ public enum ConversationError: Error, Hashable, Sendable {
 	case noUsableKeyPackage
 	/// The pool has no grant to give the peer. Add some, and try again.
 	case noGrants
-	/// No session may be used to send. Start one.
+	/// No session may be used to send with this member's identity key. Start one.
 	case noSession
 	/// This member holds no grant from the peer, and `peerRelay`, which it needs then, is `nil`.
 	case unreachable

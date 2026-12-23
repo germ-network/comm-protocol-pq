@@ -6,17 +6,26 @@ extension Conversation {
 
 	/// Sends `content` on the active session: adds it to `messages` and `deliveries`.
 	///
+	/// If `identity` is a successor of the one that this member has in the session, the session takes
+	/// it up with this member's next commit, which the message carries if one can be made now.
+	///
+	/// This throws `noSession` whenever `needsSession(as:)` is true for `identity`, so also if the peer
+	/// hasn't answered in a session founded before a succession. Then start a session, sending
+	/// `content` with it.
+	///
 	/// - Parameters:
 	///   - thread: The thread to send it in, or `nil` for the default one. A further write to a
 	///     message moves the message to it.
+	///   - identity: This member's current identity. Pass `nil` to take up nothing, such as if this
+	///     member's own record doesn't name its key yet, or the key isn't at hand.
 	///   - pool: Tops up the peer's grants. Store it no later than the conversation.
 	/// - Returns: What names the write.
 	/// - Throws: `ConversationError`, an error of the scheme, or one that says why a receiver would
 	///   ignore `content`.
 	@discardableResult
 	public mutating func send(
-		_ content: Content, in thread: ThreadID? = nil, drawingOn pool: inout GrantPool,
-		now: Date
+		_ content: Content, in thread: ThreadID? = nil, takingUp identity: OwnIdentity?,
+		drawingOn pool: inout GrantPool, now: Date
 	) throws -> MessageRef {
 		guard let index = sessions.firstIndex(where: { $0.id == activeSessionID }) else {
 			throw ConversationError.noSession
@@ -33,7 +42,7 @@ extension Conversation {
 			now: now)
 
 		let ownLeaf = session.group.ownLeaf
-		let body = try session.group.protect(frame)
+		let body = try session.group.protect(frame, certifyingNewLeafKeyWith: nil)
 		if session.group.ownLeaf != ownLeaf {
 			let verdict = session.ownSeat.checkCommit(to: session.group.ownLeaf) { _ in
 				nil
