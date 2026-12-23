@@ -1199,12 +1199,12 @@ recoveries each add one. They form a pool, handled in the manner of Sesame [SESA
   descriptor for that DID nor a proven predecessor of it is not used to send.
 - Inactive sessions are kept for in-flight messages for a while, then dropped.
 
-**Converging on one active session.** When a member takes into its current view of
-a sender's stream (Section 9.2) a message whose `seq` is higher than any there, the session
-that carried it becomes the member's active session. A held-back message carries a lower `seq`,
-so it can delay a switch but never reverse one. Before it has received any message in the
-cohort, a member sends on the session that completed most recently. A member that forms a
-new session after a discontinuous change (Section 8.4) sends on it. In a 1:1 cohort the
+**Converging on one active session.** When a member takes into its current view of a
+sender's stream (Section 9.2) a message whose `seq` is higher than any there, the session
+that carried it becomes the member's active session. A held-back message carries a lower
+`seq`, so it can delay a switch but never reverse one that a later message made. A session
+also becomes a member's active session when the member founds or accepts it, whatever `seq`
+it has seen, so that a new session is always a way out of an old one. In a 1:1 cohort the
 two members converge on the session the peer last used; in a larger cohort, on the session
 of whoever spoke last.
 
@@ -1331,11 +1331,11 @@ thread; no coordination is needed.
 lineage `L_S`, a receiver:
 
 1. Decodes the CohortEnvelope, ignoring unknown keys. On failure it discards the frame.
-2. If `seq` has already been received in its current view of stream `(C, L_S)`, drops the
-   frame.
-3. Records `seq` in that view.
-4. Processes `acks` by Section 9.3.
-5. Keeps `content` as the bytes received. A failure to parse Content never fails the
+2. Records `seq` in its current view of stream `(C, L_S)`. It keeps the frame even if that
+   `seq` is already recorded: MLS rejects a replay (Section 14.7), and a frame with a wrong
+   `seq` must not displace the real one.
+3. Processes `acks` by Section 9.3.
+4. Keeps `content` as the bytes received. A failure to parse Content never fails the
    envelope.
 
 When a peer's identity key changes discontinuously and the receiver accepts the change, the
@@ -1385,14 +1385,13 @@ significant bit.
       is sticky: a later missing mark for a confirmed frame is ignored.
    3. If the entry marks `f` missing and `f` is not confirmed for `S`, `f` is **lost**
       for `S`.
-3. Treats as lost for `S` any frame with `f.seq < high − W` that is neither confirmed for
-   `S` nor closed (below). Step 2 never confirms such a frame.
-4. MAY use entries about other members to detect gaps in their streams.
+3. MAY use entries about other members to detect gaps in their streams.
 
-A member that never acknowledges never causes a frame to be judged lost. Frames sent to a
-lineage that has since closed, or to a descriptor whose change this member judged
-discontinuous, are closed when the change is accepted: whether they were confirmed or lost
-no longer changes, and they are never sent again to its successor.
+Only an explicit missing mark makes a frame lost. A frame below the window, or one sent to a
+member that never acknowledges, stays unconfirmed. Frames sent to a lineage that has since
+closed, or to a descriptor whose change this member judged discontinuous, are closed when
+the change is accepted: whether they were confirmed or lost no longer changes, and they are
+never sent again to its successor.
 
 **Repair.** A lost frame is shown to the user as not delivered. A client MUST NOT re-send
 content automatically. If the user re-sends, the repair is an ordinary frame whose Content
@@ -2010,7 +2009,9 @@ sent again; Section 8 requires the recipient to discard repeats, by `group_id` f
 by `bundle_id` for bundles. Replacing the KeyPackage bounds how many Welcomes share one
 init key.
 
-Within a session, MLS binds messages to their epoch, and a duplicate `seq` is dropped.
+Within a session, MLS binds messages to their epoch and deletes each message key once it is
+used ([RFC9420] Section 9.2), so a replayed message does not decrypt. A frame is sent in one
+session only, so `seq` plays no part in rejecting replays.
 
 ### 14.8. Repair
 
@@ -2038,12 +2039,12 @@ monitors stop serving the old one. The window does not bound bundles: a device t
 holds the user's current identity key can found one with nothing else (Section 8.2).
 
 Such a session does not end by itself, and the user does not see it. It joins the pool of
-the user's cohort with that recipient (Section 8.5): a frame in it with a `seq` above the
-user's makes it the recipient's active session, and the recipient's later messages in the
-existing conversation then go to the device alone. A later succession leaves its seat on
-the earlier descriptor, which an application can show as pending (Section 5.3), but does
-not close it. Section 11.3 therefore calls for a succession, not only a new KeyPackage,
-when a device is no longer trusted.
+the user's cohort with that recipient (Section 8.5): accepting it makes it the recipient's
+active session, and a frame in it with a `seq` above the user's keeps it so. The recipient's
+later messages in the existing conversation then go to the device alone. A later succession
+leaves its seat on the earlier descriptor, which an application can show as pending (Section
+5.3), but does not close it. Section 11.3 therefore calls for a succession, not only a new
+KeyPackage, when a device is no longer trusted.
 
 A removed device also keeps any credential it held for fetching from the user's relay,
 with which it can read the metadata of deliveries and drain entries before the user's
@@ -2077,9 +2078,15 @@ protocol limits both in these places:
   lost messages delivered, grants and a standing grant that redirect or cut off replies
   (Section 10.1), and a `seq` that moves the receiver's active session (Section 8.5). With
   signed messages, a holder of one member's state could send only as that member. The
-  exposure lasts until the session heals, and a session no longer used to send never does:
-  it stays forgeable until it is dropped. Neither member can prove to a third party what
-  the other sent.
+  exposure lasts until the session heals, though what was forged can have effects after that
+  (next item), and a session no longer used to send never does: it stays forgeable until it
+  is dropped. Neither member can prove to a third party what the other sent.
+- **A forged `seq`.** Its effects outlast healing, but do not stop messages arriving. If it
+  is far above the sender's own, the receiver's acknowledgements stop covering what the
+  sender sends, so delivered status is wrong or stops until the sender starts a new lineage.
+  Only a new session then moves the receiver's active session (Section 8.5). A forged write
+  to an existing slot also outranks the sender's later writes to it (Section 9.4), so those
+  are not shown.
 
 Grants and standing grants (Section 10) have neither property by design. They only admit
 messages to a mailbox and forge nothing. A removed device keeps those it holds, and can
