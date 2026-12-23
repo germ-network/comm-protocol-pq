@@ -1043,12 +1043,12 @@ members take turns making commits with an UpdatePath.
   `2p_mls(group_id)` credential, which certifies the leaf's new key directly (Section 11.2).
   Any change of credential certifies the leaf's key directly; only an unchanged credential
   is carried by the chain.
-- A member records, for each leaf, the credential that the leaf's key chains from. A
-  restore or a move to a new device carries this record. A member checks each link once,
-  as it processes the commit that makes it. This is how a kept credential's identifiers
-  are associated with the leaf's `signature_key` ([RFC9420] Section 5.3.1): the
-  credential certifies the chain root, and each later key was bound under the key before
-  it.
+- A member records, for each leaf, the credential that the leaf's key chains from, and each
+  key the leaf has held (a digest is enough), since a commit can't move a leaf back to one
+  (Section 8.4). A restore or a move to a new device carries this record. A member checks
+  each link once, as it processes the commit that makes it. This is how a kept credential's
+  identifiers are associated with the leaf's `signature_key` ([RFC9420] Section 5.3.1): the
+  credential certifies the chain root, and each later key was bound under the key before it.
 - A member commits only in its turn, so it cannot rotate while the peer is silent; the
   remedy is a new session.
 - Application messages are not signed, a departure from [SLIM] Section 9.2. Only the two
