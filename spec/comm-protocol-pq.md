@@ -1987,15 +1987,16 @@ group's required capabilities (Section 8.4).
 - [ATPROTO] AT Protocol specifications (DIDs, repositories, lexicons, and
   `com.atproto.repo.applyWrites`), https://atproto.com/specs, as published on
   2026-12-18.
+- [ACP] The predecessor protocol,
+  https://github.com/germ-network/autonomous-comm-protocol/tree/487ec68.
+- [PMR] Personal Messaging Relay,
+  https://github.com/germ-network/atproto-pmr/tree/33e7329/spec.
 
 ### 16.2. Informative References
 
-- [ACP] The predecessor protocol,
-  https://github.com/germ-network/autonomous-comm-protocol.
 - [SESAME] Signal, The Sesame Algorithm,
   https://signal.org/docs/specifications/sesame/.
 - [VC] draft-ietf-mls-virtual-clients-02.
-- [PMR] Personal Messaging Relay, https://github.com/germ-network/atproto-pmr.
 
 ## Appendix A. Lexicons
 
