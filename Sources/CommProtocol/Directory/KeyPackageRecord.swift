@@ -48,7 +48,18 @@ extension KeyPackageRecord {
 	init(
 		_ publication: KeyPackagePublication, reference: SlimKeyPackageRef, counter: UInt64
 	) throws {
-		fatalError("unimplemented")
+		let descriptor = publication.descriptor
+		let inputs = Self.signatureInputs(
+			versions: [1], descriptor: descriptor, reference: reference,
+			relay: publication.relay, counter: counter,
+			repository: descriptor.claim.did)
+		self.init(
+			keyPackage: publication.keyPackage, objects: publication.objects,
+			relay: publication.relay, counter: counter,
+			signatures: [
+				1: try publication.signingKey.signature(
+					under: .keyPackageRecord, over: inputs)
+			])
 	}
 
 	/// Returns whether the key of `descriptor` signed the fields of format version 1, for the
@@ -64,7 +75,14 @@ extension KeyPackageRecord {
 		by descriptor: IdentityDescriptor, reference: SlimKeyPackageRef,
 		in repository: DID
 	) -> Bool {
-		fatalError("unimplemented")
+		guard counter <= RecordCounters.maximum, let signature = signatures[1] else {
+			return false
+		}
+		let inputs = Self.signatureInputs(
+			versions: signatures.keys, descriptor: descriptor, reference: reference,
+			relay: relay, counter: counter, repository: repository)
+		return descriptor.key.isValidSignature(
+			signature, under: .keyPackageRecord, over: inputs)
 	}
 
 	/// What the identity key signs under `Label.keyPackageRecord`.
@@ -74,6 +92,11 @@ extension KeyPackageRecord {
 		versions: some Sequence<UInt16>, descriptor: IdentityDescriptor,
 		reference: SlimKeyPackageRef, relay: String, counter: UInt64, repository: DID
 	) -> [HashInput] {
-		fatalError("unimplemented")
+		let path = RecordPath.keyPackage(descriptor.key.suite)
+		return [
+			.versions(versions), .bytes(descriptor.reference.bytes),
+			.bytes(reference.bytes), .utf8(relay), .uint64(counter),
+			.bytes(repository.utf8), .utf8(path.collection), .utf8(path.recordKey),
+		]
 	}
 }

@@ -20,7 +20,13 @@ public struct KeyPackagePublication: Sendable {
 		keyPackage: Data, objects: [Data], relay: String,
 		descriptor: IdentityDescriptor, signingKey: IdentitySigningKey
 	) {
-		fatalError("unimplemented")
+		guard signingKey.verifyingKey == descriptor.key, descriptor.key.suite != .suite0
+		else { return nil }
+		self.descriptor = descriptor
+		self.signingKey = signingKey
+		self.keyPackage = keyPackage
+		self.objects = objects
+		self.relay = relay
 	}
 }
 
