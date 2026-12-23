@@ -442,7 +442,6 @@ change to it is continuous or not. Continuity decides what follows:
 | The cohort's conversation | continues | continues in the application, with a notice |
 | That member's stream (Section 9.2) | continues | a new lineage starts a new stream at 1; if the new descriptor claims the same lineage, the reader opens a new view of the stream |
 
-
 [Editor's note: `docs/01a` describes a group backed by one MLS group, where a
 discontinuous member is re-added under application policy. That is a mutable group,
 which this document does not specify. Sessions here have fixed rosters, so a
@@ -1333,8 +1332,9 @@ lineage `L_S`, a receiver:
 1. Decodes the CohortEnvelope, ignoring unknown keys. On failure it discards the frame.
 2. Records `seq` in its current view of stream `(C, L_S)`. It keeps the frame even if that
    `seq` is already recorded: MLS rejects a replay (Section 14.7), and a frame with a wrong
-   `seq` must not displace the real one.
-3. Processes `acks` by Section 9.3.
+   `seq` must not displace the real one. If the frame is outside the view (below), the
+   receiver skips this step and the next.
+3. Processes `acks` by Section 9.3, and takes its `grants` and the `standingGrant`.
 4. Keeps `content` as the bytes received. A failure to parse Content never fails the
    envelope.
 
@@ -1344,11 +1344,16 @@ peer's stream. If the new descriptor claims the same lineage, the sender may not
 this receiver judged the change discontinuous, and continues its numbering. The receiver
 then opens a new, empty view of stream `(C, L_S)`, which takes frames only from sessions
 formed with the new descriptor or a later one, whatever `seq` they start at, and never from
-an old session whose seat moved to it. Whether to show a frame that arrives on such a
-session is the application's to decide. The new view holds nothing below the first `seq` it
+an old session whose seat moved to it. The new view holds nothing below the first `seq` it
 receives. In its acknowledgements (Section 9.3) the receiver marks every such frame within
 the window as missing, so that it confirms nothing it took only under the earlier
 descriptor.
+
+**Frames outside the view.** After a discontinuous change, a frame from a session formed
+with an earlier descriptor is outside the current view. A receiver MUST NOT process the
+frame's `acks`, `grants` or `standingGrant`: whoever holds the replaced key can have sent
+it, and could otherwise settle frames that were sent to the new key. Whether to show its
+`content`, in the thread it names, is the application's to decide.
 
 ### 9.3. Acknowledgement and Confirmation
 
