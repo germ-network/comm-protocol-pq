@@ -166,7 +166,7 @@ struct PooledSession<Group: SessionGroup>: Codable, Sendable {
 }
 
 /// The way a body came to this member.
-public enum DeliveryRoute: Hashable, Sendable {
+public enum DeliveryRoute: Codable, Hashable, Sendable {
 	/// To the mailbox of a grant or a standing grant that this member gave the peer, by its key.
 	case mailbox(MailboxKey)
 	/// To the mailbox that this member's relay keeps for the peer's DID. `isAdmitted` tells whether
@@ -175,20 +175,28 @@ public enum DeliveryRoute: Hashable, Sendable {
 	/// To a mailbox grant of the predecessor protocol, which "bypasses the DID mailbox and contact
 	/// policy" (spec section 7.3).
 	case predecessorGrant
+
+	/// The key of the mailbox, or `nil` if it isn't one that this member gave the peer here.
+	var key: MailboxKey? {
+		if case .mailbox(let key) = self { key } else { nil }
+	}
 }
 
 /// A Welcome that the peer sent and this member has not accepted yet.
 public struct PendingWelcome: Codable, Identifiable, Sendable {
 	let welcome: InspectedWelcome
-	/// Whether it came through a standing grant or a grant of the predecessor protocol, so that
-	/// the contact policy doesn't matter.
-	let bypassesPolicy: Bool
+	/// The way it came. If that is a mailbox, it is a standing grant's.
+	let route: DeliveryRoute
 	/// When it came.
 	public let receivedAt: Date
 	/// The records seen so far that hold the KeyPackage it names. Monitors serve a replaced one
 	/// only for a while.
 	var records: [ReplacedKeyPackageRecord] = []
 
+	/// Whether the contact policy doesn't matter for it.
+	var bypassesPolicy: Bool {
+		if case .didMailbox = route { false } else { true }
+	}
 	/// Names the Welcome in the conversation.
 	public var id: Data { welcome.groupID }
 	/// Whether no record was seen yet that holds `initiatorKeyPackage`. It can't be accepted before.

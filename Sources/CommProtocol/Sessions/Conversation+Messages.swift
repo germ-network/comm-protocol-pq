@@ -101,58 +101,54 @@ extension Conversation {
 		now: Date
 	) {
 		discardExpired(now: now)
-		let key: MailboxKey?
-		let isAdmitted: Bool
-		let bypassesPolicy: Bool
-		switch route {
-		case .mailbox(let mailbox):
-			guard grants.ownMailboxKeys.contains(mailbox) else { return }
-			key = mailbox
-			bypassesPolicy = grants.registeredStandingGrants.contains(mailbox)
-			isAdmitted = bypassesPolicy
-		case .didMailbox(let admits):
-			(key, isAdmitted, bypassesPolicy) = (nil, admits, false)
-		case .predecessorGrant:
-			(key, isAdmitted, bypassesPolicy) = (nil, true, true)
-		}
+		if let key = route.key, !grants.ownMailboxKeys.contains(key) { return }
 		guard takenBodies[Self.digest(of: body)] == nil,
 			!heldBodies.contains(where: { $0.body == body })
 		else { return }
-		let arrived = HeldBody(body: body, key: key, receivedAt: now)
+		let arrived = HeldBody(body: body, key: route.key, receivedAt: now)
 		let takesMessages = route != .didMailbox(isAdmitted: false)
 		if takesMessages, take(arrived, now: now) {
 			retryHeld(now: now)
 		} else if let welcome = scheme.inspect(body) {
-			hold(
-				welcome, isAdmitted: isAdmitted, bypassingPolicy: bypassesPolicy,
-				now: now)
+			hold(welcome, from: route, now: now)
 		} else if takesMessages, route != .predecessorGrant {
 			heldBodies.append(arrived)
 		}
 	}
 
 	private mutating func hold(
-		_ welcome: InspectedWelcome, isAdmitted: Bool, bypassingPolicy: Bool, now: Date
+		_ welcome: InspectedWelcome, from route: DeliveryRoute, now: Date
 	) {
 		guard !welcomes.contains(where: { $0.id == welcome.groupID }),
 			!welcomeBook.decided.contains(welcome.groupID)
 		else { return }
+		let isAdmitted =
+			switch route {
+			case .mailbox(let key): grants.registeredStandingGrants.contains(key)
+			case .didMailbox(let isAdmitted): isAdmitted
+			case .predecessorGrant: true
+			}
 		guard welcomeBook.admit(welcome, isAdmitted: isAdmitted) else {
-			discardUnclaimed()
+			discardUnclaimed(after: route)
 			return
 		}
 		welcomes.append(
 			PendingWelcome(
-				welcome: welcome, bypassesPolicy: bypassingPolicy, receivedAt: now))
+				welcome: welcome, route: route, receivedAt: now))
 	}
 
 	/// Discards what the DID mailbox brought and is held, if no Welcome and no session is left
-	/// that could open it. Call it whenever a Welcome was disposed of.
+	/// that could open it. Call it whenever a Welcome that came by `route` was disposed of.
+	///
+	/// A Welcome to a mailbox that this member gave counts for nothing here. Who founds a session
+	/// through one also writes there, and anyone who learnt of it can put a Welcome there.
 	///
 	/// Any session that isn't over keeps all of it: one may be a commit that waits for a key, and
 	/// without that the session would never open what comes after it.
-	mutating func discardUnclaimed() {
-		guard welcomes.isEmpty, sessions.allSatisfy(\.isOver) else { return }
+	mutating func discardUnclaimed(after route: DeliveryRoute) {
+		guard route.key == nil, !welcomes.contains(where: { $0.route.key == nil }),
+			sessions.allSatisfy(\.isOver)
+		else { return }
 		heldBodies.removeAll { $0.key == nil }
 	}
 
