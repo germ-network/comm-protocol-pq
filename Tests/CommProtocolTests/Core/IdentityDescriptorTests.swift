@@ -200,7 +200,7 @@ struct IdentityDescriptorTests {
 		var encodings = changes.map { fields, change in
 			CBORItem.sortedMap(fields.merging(change) { $1 }).encoding
 		}
-		for number in 1...6 {
+		for number in [4, 6] {
 			encodings.append(
 				CBORItem.sortedMap(genesis.filter { $0.key != number }).encoding)
 		}
@@ -209,6 +209,14 @@ struct IdentityDescriptorTests {
 		let good = CBORItem.sortedMap(genesis).encoding
 		encodings.append(good + [0])
 
+		// `decode` reads a missing lineage or authority as null.
+		for number in [1, 2, 3, 5] {
+			let missing = CBORItem.sortedMap(genesis.filter { $0.key != number })
+			#expect(throws: DecodingError.self, "without key \(number)") {
+				try StrictCBOR.decode(
+					IdentityDescriptor.self, from: missing.encoding)
+			}
+		}
 		// Key 6 by its field's name, which sorts last too.
 		let spelledOut =
 			Data([0xa6])
