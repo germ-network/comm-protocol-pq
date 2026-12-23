@@ -1488,9 +1488,14 @@ AudioParams = {
   derived from the session's secrets, so an attachment can be referenced again,
   forwarded, or re-sent in a new epoch without being sealed or uploaded again. A frame
   carries at most one attachment.
-- **Sealing.** The blob is sealed under SEAL's write-once random-access profile [RAAE]
-  [SEAL] in 65536-byte segments, keyed by `cek`. The profile is fixed by this document
-  and never named on the wire.
+- **Sealing.** The blob is sealed under SEAL-attachment ([SEAL] Section 7, over [RAAE]),
+  SEAL's scheme for write-once content whose segments are checked one at a time, with
+  AES-256-GCM and HKDF-SHA-256. It has 65536-byte segments and is keyed by `cek`. The
+  scheme is fixed by this document and never named on the wire.
+- **Digests.** `ciphertextDigest`, `plaintextDigest` and the digests in `checkpoints` are
+  the 32-byte `LH` of [RAAE] Section 4.3 under that cipher suite: HMAC-SHA-256 with the key
+  `utf8("raAE-LP-v1")`, over the whole sealed blob, the whole plaintext and the plaintext
+  prefix. They are [RAAE]'s hash, not hashes of Section 4.1.
 - **Checking.** Every member who decrypts the frame knows `cek`, so any of them could seal
   a different object under it. A receiver therefore checks each segment against the
   commitment in `sealHeader`, which the authenticated frame carries, never against anything
@@ -1503,7 +1508,7 @@ AudioParams = {
   sealed blob until the frame is acknowledged, and uploads the same bytes again only if
   the recipient's copy is gone; it never seals again.
 
-[Open: the hash of `ciphertextDigest` and `plaintextDigest`, if not the SEAL profile's.]
+[Open: the serialization details that [SEAL] Section 4 leaves to the consuming protocol.]
 
 ## 10. Transport and Addressing
 
