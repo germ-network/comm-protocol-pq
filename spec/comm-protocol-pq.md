@@ -153,6 +153,9 @@ Stream:
 : The sequence of frames that one sender sends to one cohort under one lineage, numbered
   by `seq`.
 
+View (of a stream):
+: A receiver's own record of which `seq` values it has taken from a stream (Section 9.2).
+
 Thread:
 : A conversation among a cohort, named by a thread id in the frame. One stream carries the
   frames of every thread.
@@ -437,7 +440,7 @@ change to it is continuous or not. Continuity decides what follows:
 | Key-change notice | none needed | SHOULD be shown |
 | Sessions (1:1 and bundles) | continue, with their secrets | a new session is formed with the new identity key; nothing from the old session reaches it |
 | The cohort's conversation | continues | continues in the application, with a notice |
-| That member's stream (Section 9.2) | continues | a new stream starts at 1, even if the new descriptor claims the same lineage |
+| That member's stream (Section 9.2) | continues | a new lineage starts a new stream at 1; if the new descriptor claims the same lineage, the reader opens a new view of the stream |
 
 
 [Editor's note: `docs/01a` describes a group backed by one MLS group, where a
@@ -1146,11 +1149,12 @@ recoveries each add one. They form a pool, handled in the manner of Sesame [SESA
   descriptor for that DID nor a proven predecessor of it is not used to send.
 - Inactive sessions are kept for in-flight messages for a while, then dropped.
 
-**Converging on one active session.** When a member receives a message whose `seq`
-(Section 9.2) is higher than any it has seen from that sender's lineage, the session that
-carried it becomes the member's active session. A held-back message carries a lower `seq`,
+**Converging on one active session.** When a member takes into its current view of
+a sender's stream (Section 9.2) a message whose `seq` is higher than any there, the session
+that carried it becomes the member's active session. A held-back message carries a lower `seq`,
 so it can delay a switch but never reverse one. Before it has received any message in the
-cohort, a member sends on the session that completed most recently. In a 1:1 cohort the
+cohort, a member sends on the session that completed most recently. A member that forms a
+new session after a discontinuous change (Section 8.4) sends on it. In a 1:1 cohort the
 two members converge on the session the peer last used; in a larger cohort, on the session
 of whoever spoke last.
 
@@ -1277,15 +1281,24 @@ thread; no coordination is needed.
 lineage `L_S`, a receiver:
 
 1. Decodes the CohortEnvelope, ignoring unknown keys. On failure it discards the frame.
-2. If `seq` has already been received in stream `(C, L_S)`, drops the frame.
-3. Records `seq` in its view of stream `(C, L_S)`.
+2. If `seq` has already been received in its current view of stream `(C, L_S)`, drops the
+   frame.
+3. Records `seq` in that view.
 4. Processes `acks` by Section 9.3.
 5. Keeps `content` as the bytes received. A failure to parse Content never fails the
    envelope.
 
-When a peer's lineage changes and the receiver accepts the change, the receiver closes
-the old stream, counts its holes as lost, and resets its acknowledgement view of that
-peer.
+When a peer's identity key changes discontinuously and the receiver accepts the change, the
+receiver closes the old stream, counts its holes as lost, and starts a new view of that
+peer's stream. If the new descriptor claims the same lineage, the sender may not know that
+this receiver judged the change discontinuous, and continues its numbering. The receiver
+then opens a new, empty view of stream `(C, L_S)`, which takes frames only from sessions
+formed with the new descriptor or a later one, whatever `seq` they start at, and never from
+an old session whose seat moved to it. Whether to show a frame that arrives on such a
+session is the application's to decide. The new view holds nothing below the first `seq` it
+receives. In its acknowledgements (Section 9.3) the receiver marks every such frame within
+the window as missing, so that it confirms nothing it took only under the earlier
+descriptor.
 
 ### 9.3. Acknowledgement and Confirmation
 
@@ -1316,18 +1329,20 @@ significant bit. [Editor's note: this bit order is an editorial choice, not yet 
    sent with `high − W ≤ f.seq ≤ high`, where `W` is the window the bitmap covers:
    1. It uses the entry for `f` only if `f` was carried by a session in which `S` is
       seated under `L_S`. Marks from any other lineage of `S`'s DID, including a new
-      lineage that joined the stream after `f` was sent, are ignored for `f`.
+      lineage that joined the stream after `f` was sent, are ignored for `f`. So is an
+      entry that arrives after `f` was closed (below).
    2. If the entry does not mark `f` missing, `f` is **confirmed** for `S`. Confirmation
       is sticky: a later missing mark for a confirmed frame is ignored.
    3. If the entry marks `f` missing and `f` is not confirmed for `S`, `f` is **lost**
       for `S`.
-3. Treats as lost for `S` any frame with `f.seq < high − W` not already confirmed for `S`.
-   Step 2 never confirms such a frame.
+3. Treats as lost for `S` any frame with `f.seq < high − W` that is neither confirmed for
+   `S` nor closed (below). Step 2 never confirms such a frame.
 4. MAY use entries about other members to detect gaps in their streams.
 
 A member that never acknowledges never causes a frame to be judged lost. Frames sent to a
-lineage that has since closed are closed when the change is accepted, and are never sent
-again to its successor.
+lineage that has since closed, or to a descriptor whose change this member judged
+discontinuous, are closed when the change is accepted: whether they were confirmed or lost
+no longer changes, and they are never sent again to its successor.
 
 **Repair.** A lost frame is shown to the user as not delivered. A client MUST NOT re-send
 content automatically. If the user re-sends, the repair is an ordinary frame whose Content
@@ -1438,6 +1453,9 @@ than another if the key record that first carries it comes at a later revision o
 DID's repository. Every receiver that sees the same repository history computes the same
 order. A reader takes it from its pin (Section 6.2): the lineages it has seen superseded,
 in order, then the current one.
+
+A stream view reopened under the same lineage (Section 9.2) counts as newer than the view
+it replaces.
 
 A DID has one reaction per message: a reaction slot holds one reaction. Several would need
 a set encoding.
@@ -1819,8 +1837,8 @@ and the remedy is a new session.
 
 An IdentityDescriptor's `lineage` and `depth` are claims by its own key; only succession
 proofs tie it to the lineage. Outside a session, two descriptors that share a lineage id
-with no proofs between them prove nothing, which is why a discontinuous change starts a
-new stream (Section 5.3).
+with no proofs between them prove nothing, which is why a discontinuous change never
+continues the old stream (Section 5.3).
 
 ### 14.2. The PDS and First Contact
 
