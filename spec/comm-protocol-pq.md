@@ -1251,12 +1251,12 @@ recoveries each add one. They form a pool, handled in the manner of Sesame [SESA
 
 **Converging on one active session.** When a member takes into its current view of a
 sender's stream (Section 9.2) a message whose `seq` is higher than any there, the session
-that carried it becomes the member's active session. A held-back message carries a lower
-`seq`, so it can delay a switch but never reverse one that a later message made. A session
-also becomes a member's active session when the member founds or accepts it, whatever `seq`
-it has seen, so that a new session is always a way out of an old one. In a 1:1 cohort the
-two members converge on the session the peer last used; in a larger cohort, on the session
-of whoever spoke last.
+that carried it becomes the member's active session, unless that session is not used to send
+(above). A held-back message carries a lower `seq`, so it can delay a switch but never
+reverse one that a later message made. A session also becomes a member's active session when
+the member founds or accepts it, whatever `seq` it has seen, so that a new session is always
+a way out of an old one. In a 1:1 cohort the two members converge on the session the peer
+last used; in a larger cohort, on the session of whoever spoke last.
 
 ### 8.6. Introductions
 
