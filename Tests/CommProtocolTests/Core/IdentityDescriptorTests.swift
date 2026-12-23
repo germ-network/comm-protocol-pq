@@ -151,6 +151,7 @@ struct IdentityDescriptorTests {
 				[3: [1, .bytes(Data())]], [3: [1, .bytes(Data([0x64, 0xff]))]],
 				[2: .map([(0x0905, .bytes(key))])], [3: .map([(1, did)])],
 				[2: [0x0905, .bytes(key), 0]], [3: [1, did, 0]],
+				[2: [0x0905, .text(publicKey)]], [3: [1, .text(subject)]],
 				[5: 1], [5: -1],
 				// 0 as a tagged big number, then as a float.
 				[5: .encoded(Data([0xc2, 0x41, 0]))],
@@ -165,6 +166,7 @@ struct IdentityDescriptorTests {
 			after: [
 				[5: 0], [5: -2],
 				[4: .null],
+				[4: .text(lineage)],
 				[4: .bytes(Data())], [4: .bytes(reference.dropLast())],
 				[4: .bytes(reference + [0])],
 				[4: .bytes(Data([0, 2]) + reference.dropFirst(2))],
@@ -189,9 +191,6 @@ struct IdentityDescriptorTests {
 		let changes: [(of: [Int: CBORItem], [Int: CBORItem])] = [
 			(genesis, [7: .null]), (genesis, [-1: .null]),
 			(genesis, [4: .undefined]), (genesis, [6: .undefined]),
-			(genesis, [2: [0x0905, .text(publicKey)]]),
-			(genesis, [3: [1, .text(subject)]]),
-			(successor, [4: .text(lineage)]),
 			(successor, [6: .bytes(Data("did:web:authority".utf8))]),
 			// 1 and 0 in two bytes.
 			(genesis, [1: .encoded(Data([0x18, 1]))]),

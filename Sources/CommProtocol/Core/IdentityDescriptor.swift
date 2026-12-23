@@ -87,8 +87,10 @@ public struct IdentityDescriptor: Hashable, Sendable {
 	}
 }
 
-/// Encodes as the map of spec section 5.1. Read that encoding with `StrictCBOR.decodeCanonical`,
-/// which rejects every other encoding of the same descriptor.
+/// Encodes as the map of spec section 5.1, for the application to store in a coder of its choice.
+///
+/// The library reads the wire form with `StrictCBOR.decodeCanonical`, which rejects every other
+/// encoding of the same descriptor.
 extension IdentityDescriptor: Codable {
 	enum CodingKeys: Int, CodingKey {
 		case suite = 1

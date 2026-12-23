@@ -78,7 +78,8 @@ struct LeafCredential: Hashable, Sendable {
 	/// Returns whether this credential names `descriptor` and that descriptor's key signed it
 	/// for `leafKey`.
 	///
-	/// The caller compares `context` with the session's and `leafKeyScheme` with the leaf's.
+	/// The caller compares `context` with the session's, `leafKeyScheme` with the leaf's, and the
+	/// credential type of the descriptor's suite with the leaf's.
 	func isSigned(by descriptor: IdentityDescriptor, for leafKey: Data) -> Bool {
 		descriptor.reference == self.descriptor
 			&& descriptor.key.isValidSignature(
@@ -131,8 +132,7 @@ extension LeafCredential: Codable {
 		self.descriptor = descriptor
 		self.context = context
 		self.leafKeyScheme = leafKeyScheme
-		// swift-cbor returns a slice of the input.
-		signature = Data(try container.decode(Data.self, forKey: .signature))
+		signature = try container.superDecoder(forKey: .signature).byteString()
 	}
 
 	func encode(to encoder: any Encoder) throws {
