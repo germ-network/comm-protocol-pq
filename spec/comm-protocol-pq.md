@@ -613,8 +613,11 @@ Key and KeyPackage records exist per suite, under the suite as record key. A sui
 migration is a succession: the new suite's descriptor is in the same lineage as the old
 suite's, at the next depth, and the new suite's key record carries the hop from the old
 suite's descriptor, as the first post-quantum descriptor carries the hop from suite 0
-(Section 7.2). During the migration both suites' records are published, written together,
-and the new suite's key record keeps that hop until the migration ends. A reader's current
+(Section 7.2). During the migration both suites' records are published, and every write
+carries both. In each write, for each record type, the newer suite's `counter` MUST be the
+higher of the two, so that a reader moving to the new suite never sees the counter fall or
+repeat. The new suite's key record keeps that hop until the migration ends. A reader's
+current
 identity key for the DID is the one in the newest suite it supports; for a reader that moves
 to the new suite, the change is continuous through the hop. When the migration ends, the
 old-suite records are deleted and the succeeded key stops signing.
