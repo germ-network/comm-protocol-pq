@@ -86,6 +86,8 @@ extension Write: Comparable {
 	/// a new view, so views are in lineage order. Two frames can carry one `seq`; then the greater
 	/// reference is the later, so that every receiver settles on the same one.
 	static func < (lhs: Write, rhs: Write) -> Bool {
-		fatalError("not implemented")
+		if lhs.viewOrdinal != rhs.viewOrdinal { return lhs.viewOrdinal < rhs.viewOrdinal }
+		if lhs.seq != rhs.seq { return lhs.seq < rhs.seq }
+		return lhs.reference.bytes.lexicographicallyPrecedes(rhs.reference.bytes)
 	}
 }
