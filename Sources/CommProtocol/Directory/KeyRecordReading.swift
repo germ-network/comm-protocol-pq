@@ -44,7 +44,15 @@ extension KeyRecordReading {
 		comparedWith pin: Pin?,
 		endorsedBy authorityRecords: [VerifiedRecord<AuthorityRecord>] = []
 	) {
-		fatalError("unimplemented")
+		let path = RecordPath.authority(for: did)
+		self.init(of: did, from: records, comparedWith: pin) { hop in
+			guard let proofHash = try? hop.proof.proofHash else { return false }
+			return authorityRecords.contains {
+				$0.repository == hop.predecessor.authority && $0.path == path
+					&& $0.record.did == did
+					&& $0.record.proofs.contains(proofHash)
+			}
+		}
 	}
 
 	/// Reads the key record of `did` by spec section 6.2, or returns `nil` if none of `records` is
