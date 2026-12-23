@@ -76,13 +76,32 @@ struct KeyRecordReadingTests {
 			at: revision)
 	}
 
+	/// Returns every order of `records`.
+	private func orders(
+		of records: [VerifiedRecord<CurrentKeyRecord>]
+	) -> [[VerifiedRecord<CurrentKeyRecord>]] {
+		guard records.count > 1 else { return [records] }
+		return records.indices.flatMap { index in
+			var others = records
+			let first = others.remove(at: index)
+			return orders(of: others).map { [first] + $0 }
+		}
+	}
+
 	/// Reads records of Alice.
 	private func read(
-		_ records: VerifiedRecord<CurrentKeyRecord>..., pin: Pin? = nil,
+		_ records: [VerifiedRecord<CurrentKeyRecord>], pin: Pin? = nil,
 		isEndorsed: (SuccessionHop) -> Bool = { _ in true }
 	) -> KeyRecordReading? {
 		KeyRecordReading(
 			of: aliceDID, from: records, comparedWith: pin, isEndorsed: isEndorsed)
+	}
+
+	private func read(
+		_ record: VerifiedRecord<CurrentKeyRecord>, pin: Pin? = nil,
+		isEndorsed: (SuccessionHop) -> Bool = { _ in true }
+	) -> KeyRecordReading? {
+		read([record], pin: pin, isEndorsed: isEndorsed)
 	}
 
 	@Test(
@@ -639,48 +658,172 @@ struct KeyRecordReadingTests {
 
 	@Test("Of one lineage the highest counter is read, in any order and at any rev")
 	func takesHighestCounter() throws {
-		Issue.record("unimplemented")
+		let chain = try chain(nil, nil, nil)
+		let hops = try hops(chain)
+		let pin = try #require(read(published(chain[0], at: revision(1)))?.accepted)
+		let records = [
+			try published(chain[0], counter: 2, at: revision(9)),
+			try published(chain[2], through: hops, counter: 4, at: revision(3)),
+			try published(chain[1], through: [hops[0]], counter: 3, at: revision(6)),
+		]
+		for pin in [nil, pin] {
+			for records in orders(of: records) {
+				let next = read(records, pin: pin)?.accepted
+				#expect(next?.descriptor == chain[2].descriptor)
+				#expect(next?.keyRecord?.counter == 4)
+			}
+		}
 	}
 
 	@Test("Of two records with one counter in a lineage, the one at the later rev is read")
 	func takesLatestRevisionOfOneCounter() throws {
-		Issue.record("unimplemented")
+		let alice = try chain(nil)[0]
+		let records = [
+			try published(alice, counter: 2, cid: "b", at: revision(4)),
+			try published(alice, counter: 2, cid: "a", at: revision(6)),
+		]
+		for records in orders(of: records) {
+			let pin = read(records)?.accepted
+			#expect(pin?.keyRecord == .init(counter: 2, cid: "a"))
+			#expect(pin?.revision == revision(6))
+		}
 	}
 
 	@Test("Between lineages the later rev is read, in any order and with any counters")
 	func takesLatestRevisionBetweenLineages() throws {
-		Issue.record("unimplemented")
+		let (alice, other) = (try chain(nil)[0], try otherLineage(8))
+		let pin = try #require(read(published(alice, at: revision(1)))?.accepted)
+		let known = try published(alice, counter: 9, cid: "b", at: revision(4))
+		for records in orders(of: [
+			known, try published(other, counter: 1, cid: "a", at: revision(6)),
+		]) {
+			#expect(read(records)?.accepted?.descriptor == other.descriptor)
+			#expect(
+				read(records, pin: pin)?.discontinuous?.descriptor
+					== other.descriptor)
+		}
+		for records in orders(of: [
+			known, try published(other, counter: 99, cid: "c", at: revision(3)),
+		]) {
+			#expect(read(records)?.accepted?.descriptor == alice.descriptor)
+			#expect(read(records, pin: pin)?.accepted?.descriptor == alice.descriptor)
+		}
 	}
 
 	@Test("An old record in a late commit does not speak for its lineage")
 	func comparesLineagesByTheirNewestRecords() throws {
-		Issue.record("unimplemented")
+		let (alice, other) = (try chain(nil)[0], try otherLineage(8))
+		let records = [
+			try published(alice, counter: 6, at: revision(8)),
+			try published(alice, counter: 5, at: revision(10)),
+			try published(other, at: revision(9)),
+		]
+		for records in orders(of: records) {
+			#expect(read(records)?.accepted?.descriptor == other.descriptor)
+		}
 	}
 
 	@Test(
 		"A record from several commits is pinned at the latest, and a full tie does not depend on the order"
 	)
 	func takesLatestCommitOfOneRecord() throws {
-		Issue.record("unimplemented")
+		let alice = try chain(nil)[0]
+		let commits = [
+			try published(alice, cid: "a", at: revision(4)),
+			try published(alice, cid: "a", at: revision(6)),
+		]
+		for records in orders(of: commits) {
+			#expect(read(records)?.accepted?.revision == revision(6))
+		}
+
+		// Several lineages, since an order that ignores the CID can still be right by chance.
+		let others = try (8...17).map { try otherLineage($0) }
+		for identity in [alice] + others {
+			let tied = [
+				try published(alice, cid: "a", at: revision(4)),
+				try published(identity, cid: "b", at: revision(4)),
+			]
+			for records in orders(of: tied) {
+				let pin = read(records)?.accepted
+				#expect(pin?.descriptor == identity.descriptor)
+				#expect(pin?.keyRecord?.cid == "b")
+			}
+		}
 	}
 
 	@Test(
 		"A refused record, whatever its counter and rev, does not hide another"
 	)
 	func skipsRefusedRecords() throws {
-		Issue.record("unimplemented")
+		let chain = try chain(nil, nil)
+		let superseded = try otherLineage(8)
+		let first = read(try published(superseded, at: revision(1)))?.accepted
+		let current = try published(
+			chain[1], counter: 5, versions: [1, 2], cid: "a", at: revision(2))
+		let pin = try #require(read(current, pin: first)?.discontinuous)
+
+		let unsigned = try published(
+			chain[1], counter: 9, versions: [1, 2], at: revision(9))
+		let refused = [
+			"superseded": try published(superseded, counter: 9, at: revision(9)),
+			"older version": try published(chain[1], counter: 9, at: revision(9)),
+			"rollback": try published(
+				chain[0], counter: 9, versions: [1, 2], at: revision(9)),
+			"conflict": try published(
+				chain[1], counter: 5, versions: [1, 2], cid: "b", at: revision(9)),
+			"signature": VerifiedRecord(
+				unsigned.record.with(counter: 10), in: aliceDID, at: unsigned.path,
+				cid: unsigned.cid, revision: unsigned.revision),
+		]
+		let expected = read(current, pin: pin)
+		#expect(expected?.accepted != nil)
+		for (fault, record) in refused {
+			#expect(read(record, pin: pin) == nil, "\(fault)")
+			for records in orders(of: [current, record]) {
+				#expect(read(records, pin: pin) == expected, "\(fault)")
+			}
+		}
+		#expect(read(refused.values + [current], pin: pin) == expected)
 	}
 
 	@Test(
 		"A stale lineage later than every other record is reported, and an earlier one is passed over"
 	)
 	func comparesStaleLineagesByRevision() throws {
-		Issue.record("unimplemented")
+		let chain = try chain(nil, nil)
+		let other = try otherLineage(8)
+		let pin = try #require(read(published(chain[0], at: revision(9)))?.accepted)
+		let stale = try published(other, at: revision(5))
+		func successor(at number: Int) throws -> VerifiedRecord<CurrentKeyRecord> {
+			try published(
+				chain[1], through: hops(chain), counter: 2, at: revision(number))
+		}
+		for records in orders(of: [stale, try successor(at: 4)]) {
+			#expect(read(records, pin: pin)?.stale?.descriptor == other.descriptor)
+		}
+		for records in orders(of: [stale, try successor(at: 6)]) {
+			#expect(
+				read(records, pin: pin)?.accepted?.descriptor == chain[1].descriptor
+			)
+		}
 	}
 
 	@Test("A held successor is not dropped for an older record of the pinned key")
 	func holdsDespiteOlderRecords() throws {
-		Issue.record("unimplemented")
+		let chain = try chain(bobDID, nil)
+		let hops = try hops(chain)
+		let pin = try #require(read(published(chain[0], at: revision(1)))?.accepted)
+		let successor = try published(
+			chain[1], through: hops, counter: 3, at: revision(5))
+		let older = try published(chain[0], counter: 2, at: revision(6))
+		let expected = read(successor, pin: pin) { _ in false }
+		guard case .unendorsed(hops, holding: pin, _) = expected else {
+			Issue.record("Not held")
+			return
+		}
+		for records in orders(of: [successor, older]) {
+			#expect(read(records, pin: pin) { _ in false } == expected)
+		}
 	}
 }
 

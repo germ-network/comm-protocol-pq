@@ -47,9 +47,12 @@ extension KeyRecordReading {
 		comparedWith pin: Pin?,
 		isEndorsed: (SuccessionHop) -> Bool
 	) {
-		guard
-			let record = records.first.flatMap({ ValidKeyRecord($0, of: did) }),
-			pin.map(record.isAcceptable) ?? true
+		let usable = records.compactMap { ValidKeyRecord($0, of: did) }
+			.filter { pin.map($0.isAcceptable) ?? true }
+		// Ranked all at once by these two orders, three records could each lose to another.
+		let newest = Dictionary(grouping: usable, by: \.descriptor.lineageID).values
+			.compactMap { $0.max { $0.orderInLineage < $1.orderInLineage } }
+		guard let record = newest.max(by: { $0.orderAmongLineages < $1.orderAmongLineages })
 		else { return nil }
 		let unlinked = record.pin(replacing: pin, predecessors: [])
 		guard let pin else {
@@ -114,6 +117,16 @@ private struct ValidKeyRecord {
 		counterAndCID = .init(counter: record.counter, cid: verified.cid)
 		self.formatVersion = formatVersion
 		revision = verified.revision
+	}
+
+	/// Orders the records of one lineage. The CID only makes the order total.
+	var orderInLineage: (UInt64, String, String) {
+		(counterAndCID.counter, revision, counterAndCID.cid)
+	}
+
+	/// Orders records of different lineages, whose counters don't compare.
+	var orderAmongLineages: (String, String) {
+		(revision, counterAndCID.cid)
 	}
 
 	func isOfLineage(of pin: Pin) -> Bool {
