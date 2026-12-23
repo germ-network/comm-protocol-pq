@@ -35,6 +35,20 @@ enum Continuity: Hashable, Sendable {
 		through hops: [SuccessionHop],
 		isEndorsed: (SuccessionHop) throws -> Bool
 	) rethrows -> Continuity {
-		fatalError("unimplemented")
+		guard let start = hops.lastIndex(where: { $0.predecessor == pinned }) else {
+			return .discontinuous
+		}
+		let hops = hops[start...]
+		let successors = hops.dropFirst().map(\.predecessor) + [current]
+		guard
+			zip(hops, successors).allSatisfy({ hop, successor in
+				hop.proof.isValid(from: hop.predecessor, to: successor)
+			})
+		else { return .discontinuous }
+
+		let unendorsed = try hops.filter {
+			try $0.predecessor.authority != nil && !isEndorsed($0)
+		}
+		return unendorsed.isEmpty ? .continuous : .unendorsed(unendorsed)
 	}
 }
