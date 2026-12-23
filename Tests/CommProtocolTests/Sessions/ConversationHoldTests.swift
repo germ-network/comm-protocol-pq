@@ -142,6 +142,57 @@ struct ConversationHoldTests {
 	}
 
 	@Test(
+		"A commit back to a key that only the key record's hops tell of is discarded when its session is accepted, though it came before"
+	)
+	func resolvesOlderKeysOnAccepting() throws {
+		var (alice, bob) = try makeAcquaintances()
+		let first = alice.member.identity
+		try alice.succeed(seed: 3)
+		try alice.start(with: bob)
+		let welcome = alice.chat.deliveries.removeFirst()
+		try alice.say("back", takingUp: first)
+		try alice.deliver(to: &bob)
+		try bob.receive(welcome)
+		try bob.refresh(from: alice)
+		#expect(bob.chat.heldBodies.count == 1)
+		let isIn = try bob.accept(from: alice)
+		#expect(isIn)
+		#expect(bob.chat.heldBodies.isEmpty)
+		#expect(bob.chat.texts == ["Hi"])
+	}
+
+	@Test(
+		"A message at the standing grant brings the peer new grants once it is taken, and not while it waits or if it is discarded"
+	)
+	func countsDeliveryOnceTaken() throws {
+		var (alice, bob) = try makeAcquaintances()
+		let alices = alice.chat.grants.standingGrant
+		/// Returns how many grants the next message of `side` brings Bob.
+		func given(by side: inout Side) throws -> Int {
+			try side.say("Message \(side.chat.sent.lastSeq)")
+			let frame = try #require(try side.chat.deliveries.last?.frame)
+			return frame.grants[1]?.grants.count ?? 0
+		}
+
+		var (other, forger) = (alice, bob)
+		try forger.say(
+			"bad", takingUp: forger.member.identity,
+			forging: Data("no credential".utf8))
+		try other.receive(forger.chat.deliveries.removeLast().redirected(to: alices))
+		#expect(other.chat.takenBodies.count == 2)
+		#expect(try given(by: &other) == 0)
+
+		try bob.succeed(seed: 3)
+		try bob.say("one", takingUp: bob.member.identity)
+		try alice.receive(bob.chat.deliveries.removeLast().redirected(to: alices))
+		#expect(alice.chat.heldBodies.count == 1)
+		#expect(try given(by: &alice) == 0)
+		try alice.refresh(from: bob)
+		#expect(alice.chat.heldBodies.isEmpty)
+		#expect(try given(by: &alice) == 8)
+	}
+
+	@Test(
 		"An invalid commit is discarded with its message, this member still sends, and what the peer sends next waits"
 	)
 	func discardsInvalidCommit() throws {
@@ -173,18 +224,46 @@ struct ConversationHoldTests {
 	)
 	func discardsAtHorizon() throws {
 		var (alice, bob) = try makeAcquaintances()
+		try alice.say("one")
+		try alice.deliver(to: &bob)
 		try alice.start(with: bob)
 		let welcome = alice.chat.deliveries.removeFirst()
 		try bob.receive(welcome)
+		let later = Data("later".utf8)
 		bob.chat.receive(
-			Data("later".utf8), at: bob.chat.grants.standingGrant, by: bob.scheme(),
+			later, at: bob.chat.grants.standingGrant, by: bob.scheme(),
 			now: midnight)
-		bob.chat.discardExpired(now: midnight + 90 * day - 1)
-		#expect(bob.chat.stalledSince == midnight)
-		#expect(bob.chat.welcomes.count == 1)
+		#expect(bob.chat.takenBodies.count == 1)
+
+		let calls: [(inout Side, Date) throws -> Void] = [
+			{ $0.chat.discardExpired(now: $1) },
+			{
+				$0.chat.receive(
+					Data("another".utf8), at: $0.chat.grants.standingGrant,
+					by: $0.scheme(), now: $1)
+			},
+			{
+				$0.chat.receive(
+					welcome: Data("no Welcome".utf8),
+					through: .predecessorGrant,
+					by: $0.scheme(), now: $1)
+			},
+			{ try $0.refresh(from: alice, at: $1) },
+		]
+		for call in calls {
+			var side = bob
+			try call(&side, midnight + 90 * day - 1)
+			#expect(side.chat.stalledSince == midnight)
+			#expect(side.chat.welcomes.count == 1)
+			#expect(side.chat.takenBodies.count == 1)
+			side = bob
+			try call(&side, midnight + 90 * day)
+			#expect(!side.chat.heldBodies.contains { $0.body == later })
+			#expect(side.chat.welcomes.isEmpty)
+			#expect(side.chat.takenBodies.isEmpty)
+		}
+
 		bob.chat.discardExpired(now: midnight + 90 * day)
-		#expect(bob.chat.heldBodies.isEmpty)
-		#expect(bob.chat.welcomes.isEmpty)
 		try bob.receive(welcome)
 		#expect(bob.chat.welcomes.isEmpty)
 		#expect(bob.chat.heldBodies.isEmpty)
@@ -240,7 +319,11 @@ struct ConversationHoldTests {
 		]
 		try bob.refresh(from: alice, with: records)
 		#expect(try !#require(bob.chat.welcomes.first).needsRecord)
-		isIn = try bob.accept(from: alice)
+		// It is accepted with the record kept since, though the application still has it without.
+		isIn = bob.chat.accept(
+			pending, isAdmitted: true, with: alice.records(),
+			as: [bob.member.identity.descriptor], by: bob.scheme(reading: alice),
+			now: midnight)
 		#expect(isIn)
 	}
 
@@ -251,11 +334,11 @@ struct ConversationHoldTests {
 		try alice.succeed(seed: 3)
 		try alice.start(with: bob)
 		try alice.deliver(to: &bob)
-		let id = try #require(bob.chat.welcomes.first).id
+		let welcome = try #require(bob.chat.welcomes.first)
 		/// Has Bob try to accept with `records`, which are of `founder`, or of Alice.
 		func accept(with records: PeerRecords, from founder: Side? = nil) -> Bool {
 			bob.chat.accept(
-				id, isAdmitted: true, with: records,
+				welcome, isAdmitted: true, with: records,
 				as: [bob.member.identity.descriptor],
 				by: bob.scheme(reading: founder ?? alice), now: midnight)
 		}
@@ -266,7 +349,7 @@ struct ConversationHoldTests {
 		#expect(!isIn)
 		isIn = accept(with: alice.records())
 		#expect(!isIn)
-		#expect(bob.chat.welcomes.map(\.id) == [id])
+		#expect(bob.chat.welcomes.map(\.id) == [welcome.id])
 
 		// A key of another lineage, no later than the one that Bob has read.
 		let other = try Side(
@@ -279,7 +362,7 @@ struct ConversationHoldTests {
 			Issue.record("The key is not stale.")
 			return
 		}
-		#expect(bob.chat.welcomes.map(\.id) == [id])
+		#expect(bob.chat.welcomes.map(\.id) == [welcome.id])
 
 		records = alice.records()
 		records.endorsements = [try endorsement(of: alice)]

@@ -154,6 +154,8 @@ struct ConversationKeyChangeTests {
 		#expect(alice.chat.grants.heldStandingGrant(from: 1) == MailboxKey(number: 202))
 		try alice.say("three")
 		#expect(alice.chat.deliveries.last?.grant?.host == "bob.example.com")
+		// Nor does the mailbox it came to tell what the new key has left.
+		#expect(try alice.chat.deliveries.last?.frame?.grants == [:])
 	}
 
 	@Test("An old session stays over when its seat takes up the new key of the same lineage")
@@ -429,5 +431,35 @@ struct ConversationKeyChangeTests {
 		try bob.say("Seen")
 		try bob.deliver(to: &alice)
 		#expect(alice.chat.texts.contains("Seen"))
+	}
+
+	@Test(
+		"A Welcome to this member's new lineage waits until the conversation has started it, and one to a former lineage is refused"
+	)
+	func acceptsOnlyInCurrentLineage() throws {
+		let (former, peer) = try makeAcquaintances()
+		var (alice, bob) = (former, peer)
+		try alice.publishLineage(seed: 3)
+		let current = alice.member.identity.descriptor
+		try bob.start(with: alice)
+		try bob.deliver(to: &alice)
+		var isIn = try alice.accept(from: bob, as: [current])
+		#expect(!isIn)
+		#expect(alice.chat.welcomes.count == 1)
+		alice.chat.startLineage(
+			as: current, standingGrant: MailboxKey(number: 203), now: midnight)
+		isIn = try alice.accept(from: bob, as: [current])
+		#expect(isIn)
+		#expect(alice.chat.activeSessionID == bob.chat.activeSessionID)
+
+		(alice, bob) = (former, peer)
+		try alice.startLineage(seed: 3, standingGrant: 203)
+		try bob.start(with: former)
+		try bob.deliver(to: &alice)
+		#expect(alice.chat.welcomes.count == 1)
+		isIn = try alice.accept(from: bob)
+		#expect(!isIn)
+		#expect(alice.chat.welcomes.isEmpty)
+		#expect(alice.chat.needsSession)
 	}
 }

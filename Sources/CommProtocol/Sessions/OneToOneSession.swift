@@ -84,8 +84,8 @@ public struct OutgoingWelcome: Codable, Hashable, Sendable {
 	/// The last moment at which it may be delivered.
 	private let deadline: Date
 
-	/// Creates the Welcome `body` to the group `groupID`, made with a KeyPackage whose record was read at `readAt` and
-	/// names `relay`.
+	/// Creates the Welcome `body` to the group `groupID`, made with a KeyPackage whose record was
+	/// read at `readAt` and names `relay`.
 	fileprivate init(_ body: Data, to groupID: Data, relay: String, readAt: Date) {
 		self.groupID = groupID
 		self.body = body

@@ -88,20 +88,17 @@ extension Conversation {
 			takenBodies[Self.digest(of: body)] == nil,
 			!heldBodies.contains(where: { $0.body == body })
 		else { return }
-		if take(body, now: now) {
+		let arrived = HeldBody(body: body, key: key, receivedAt: now)
+		if take(arrived, now: now) {
 			retryHeld(now: now)
+		} else if let welcome = scheme.inspect(body) {
+			let isStandingGrant = grants.registeredStandingGrants.contains(key)
+			hold(
+				welcome, isAdmitted: isStandingGrant,
+				bypassingPolicy: isStandingGrant, now: now)
 		} else {
-			if let welcome = scheme.inspect(body) {
-				let isStandingGrant = grants.registeredStandingGrants.contains(key)
-				hold(
-					welcome, isAdmitted: isStandingGrant,
-					bypassingPolicy: isStandingGrant,
-					now: now)
-				return
-			}
-			heldBodies.append(HeldBody(body: body, receivedAt: now))
+			heldBodies.append(arrived)
 		}
-		grants.recordDelivery(to: key, from: peerIndex)
 	}
 
 	/// Takes a Welcome that came another way than to a mailbox of this conversation.
@@ -145,7 +142,7 @@ extension Conversation {
 		repeat {
 			let held = heldBodies
 			count = held.count
-			heldBodies = held.filter { !take($0.body, knowing: known, now: now) }
+			heldBodies = held.filter { !take($0, knowing: known, now: now) }
 		} while heldBodies.count < count
 	}
 
@@ -154,7 +151,7 @@ extension Conversation {
 	///
 	/// A body with an invalid commit is discarded, and its session stays as it was.
 	private mutating func take(
-		_ body: Data, knowing known: [IdentityDescriptor] = [], now: Date
+		_ arrived: HeldBody, knowing known: [IdentityDescriptor] = [], now: Date
 	) -> Bool {
 		guard let pin else { return false }
 		let activeFirst = sessions.indices.sorted {
@@ -162,7 +159,9 @@ extension Conversation {
 		}
 		for index in activeFirst {
 			var session = sessions[index].session
-			guard let opened = try? session.group.unprotect(body) else { continue }
+			guard let opened = try? session.group.unprotect(arrived.body) else {
+				continue
+			}
 			if let leaf = opened.committedLeaf {
 				let verdict = session.peerSeat.checkCommit(to: leaf) { reference in
 					([pin.descriptor] + known).first {
@@ -172,7 +171,7 @@ extension Conversation {
 				switch verdict {
 				case .valid(let seat): session.peerSeat = seat
 				case .invalid:
-					takenBodies[Self.digest(of: body)] = now
+					takenBodies[Self.digest(of: arrived.body)] = now
 					return true
 				case .unresolved: return false
 				}
@@ -189,8 +188,9 @@ extension Conversation {
 			sessions[index].session = session
 			if !sessions[index].isOver {
 				recordUse(ofSessionAt: index, now: now)
+				grants.recordDelivery(to: arrived.key, from: peerIndex)
 			}
-			takenBodies[Self.digest(of: body)] = now
+			takenBodies[Self.digest(of: arrived.body)] = now
 			if let frame = opened.frame {
 				takeFrame(frame, in: sessions[index], now: now)
 			}
@@ -277,6 +277,8 @@ extension Conversation {
 	/// If a Welcome is pending, they may be waiting for that. Otherwise read the peer's records again
 	/// and call `refresh`. After a wait of the application's choosing, start a new session; the
 	/// messages stay held (spec section 14.11).
+	///
+	/// - Complexity: O(*n*) in the number of sessions and of messages held.
 	public var stalledSince: Date? {
 		let lastFormedAt =
 			sessions.filter { !$0.isOver }.map(\.formedAt).max() ?? .distantPast
@@ -294,7 +296,7 @@ extension Conversation {
 		grants.forgetExpiredGrants(now: now)
 		heldBodies.removeAll { $0.receivedAt <= start }
 		for expired in welcomes where expired.receivedAt <= start {
-			decline(expired.id)
+			decline(expired)
 		}
 
 		let late = deliveries.filter { $0.isLate(at: now) }

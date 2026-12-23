@@ -87,6 +87,9 @@ public struct GrantBook: Codable, Sendable {
 	/// A grant is then spent, whichever member it was given to, and a standing grant means that
 	/// the sender has no grant left. A Welcome is not recorded: it uses a standing grant
 	/// whatever supply its sender has.
+	///
+	/// Call it only once a session that isn't over has opened the message. Until then nothing tells
+	/// that it is from `sender`: whoever learnt of a mailbox can put a body there.
 	mutating func recordDelivery(to key: MailboxKey, from sender: UInt64) {
 		guard members[sender] != nil else { return }
 		if key == standingGrant || replaced.contains(where: { $0.key == key }) {
@@ -102,6 +105,8 @@ public struct GrantBook: Codable, Sendable {
 	/// grants, and the grants given to a member that a delivery may still be waiting at.
 	///
 	/// Fetch from the mailbox of a replaced standing grant once more before forgetting it.
+	///
+	/// - Complexity: O(*n*) in the number of these keys.
 	public var ownMailboxKeys: Set<MailboxKey> {
 		Set(registeredStandingGrants + given.map(\.key))
 	}

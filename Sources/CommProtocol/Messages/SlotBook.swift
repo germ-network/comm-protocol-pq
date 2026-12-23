@@ -106,6 +106,8 @@ public struct SlotBook: Codable, Hashable, Sendable {
 	}
 
 	/// Every message, in no particular order.
+	///
+	/// - Complexity: O(*n*) in the number of messages.
 	public var all: [Message] {
 		messages.values.flatMap(\.values)
 	}
