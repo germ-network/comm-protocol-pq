@@ -1508,7 +1508,8 @@ Every Content writes one slot's full current state:
 - A `replaces` or `inReplyTo` naming an unknown slot is legitimate; the write creates the
   slot.
 - **The latest write wins.** Writes to a slot are ordered by (lineage order, `seq`) of the
-  writing DID. Full-state writes are idempotent, so a lost write is fixed by any later
+  writing DID. Of two with the same `seq`, the one whose MessageRef is bytewise greater is the
+  later. Full-state writes are idempotent, so a lost write is fixed by any later
   one, and a late original loses to its repair.
 - Only the slot's DID may write it. A receiver MUST ignore a write to a slot from any
   other DID. Authority sits on the DID, not the lineage, so a user can still edit after
