@@ -1356,7 +1356,7 @@ Every Content writes one slot's full current state:
 | Send | a first instance, no `replaces` |
 | Reply | a first instance with `inReplyTo` |
 | Edit | the new body, with `replaces` |
-| React | `inReplyTo` the target, disposition 2, `content` one reaction in UTF-8 |
+| React | `inReplyTo` the target, type 1, disposition 2, `content` one reaction in UTF-8 |
 | Remove a reaction | as React, with `content` a zero-length byte string |
 | Repair | the slot's current state again, with `replaces` for a message |
 
