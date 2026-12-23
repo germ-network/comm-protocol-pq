@@ -1318,7 +1318,8 @@ acknowledgement covers a frame that carried it (Section 10.4).
 **Thread.** `thread` names a conversation among the cohort. It labels the frame and does
 not split the stream. Every cohort has one default thread, which frames name by omitting
 `thread`. Any other thread id is 16 random bytes, minted by the member who starts the
-thread; no coordination is needed.
+thread; no coordination is needed. A message is in the thread of its latest write (Section
+9.4), so an edit or repair sent in another thread moves it there.
 
 **Sending a frame.** A sender with lineage `L` in cohort `C`:
 
