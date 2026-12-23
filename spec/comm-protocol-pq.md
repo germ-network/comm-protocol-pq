@@ -569,7 +569,8 @@ The KeyPackage is a last-resort KeyPackage, used by every initiator until replac
   drained every mailbox, starting at least one day after the replacement, and MUST delete
   them once the absence horizon has passed since that day (Section 10.6). An initiator
   reads the KeyPackage record at most one day before delivering a Welcome to it. A
-  Welcome kept for inspection keeps what it needs to be joined.
+  Welcome kept for inspection keeps what it needs to be joined, and a 1:1 session keeps its
+  own copy of the leaf's keys until this member's first commit with an UpdatePath.
 - It is published whatever the contact policy.
 
 #### 6.1.4. Contact policy records
@@ -907,11 +908,13 @@ of its DID is a valid message of the cohort's conversation.
 This section states what this protocol requires of a session scheme: its credentials,
 validity rules, inspection and pooling. The mechanics of the schemes themselves (group
 creation, the commit discipline, leaf copying, PSK import, retention and recovery) are
-specified by a companion sending-groups specification, not yet drafted. The `[Open]`
-markers below that name a scheme's mechanics are deferred to it.
+specified by companion documents: [ONE2ONE] for 1:1 sessions, and a sending-groups
+specification, not yet drafted. The `[Open]` markers below that name a scheme's mechanics
+are deferred to them.
 
-[Open, deferred to the sending-groups specification: how a session's MLS groups carry the
-cohort, whether by `group_id` construction or an extension.]
+A 1:1 session's `group_id` commits to its cohort (Section 8.1). [Open, deferred to the
+sending-groups specification: how a bundle's MLS groups carry the cohort, whether by
+`group_id` construction or an extension.]
 
 **Welcome replay.** The last-resort KeyPackage is used by every initiator, so a captured
 Welcome to it can be sent again. A recipient MUST record, per KeyPackage it still holds,
@@ -946,16 +949,29 @@ Before a member's first commit, a holder of its KeyPackage private keys who lack
 identity key can make that first commit onto a key of its own. Taking up a new identity key
 is the remedy.
 
-The Welcome uses the encrypted GroupInfo of [SLIM] and is header-encrypted to the HPKE
-init key of the recipient's KeyPackage, so that only the recipient can inspect it. It
-carries founder-supplied data, the introduction (Section 8.6), which the recipient reads
-during inspection. Nothing else goes to the recipient before it
-accepts.
+[ONE2ONE] specifies the scheme. Where the two differ, this document prevails.
+An application message keeps its framing signature (Section 4.1), which [ONE2ONE] drops.
 
-[Open: how `group_id` commits to the roster; the turn rule and its recovery; the encoding
-of the header encryption and how the founder-supplied data is carried; the initiator's
-leaf context at creation, and whether the recipient's `prejoin` leaf may send application
-messages before its first commit. Deferred to the sending-groups specification.]
+This document relies on these parts of [ONE2ONE]:
+
+- The initiator creates the group with the leaf of its own published KeyPackage, and its
+  Add commit carries no UpdatePath, so both leaves start in the `prejoin` context with
+  their KeyPackage keys.
+- `group_id` is derived from a fresh seed and the SlimKeyPackageRefs of both members'
+  KeyPackages, initiator first. Each KeyPackage's leaf credential names its member's
+  IdentityDescriptorRef, so `group_id` commits to the roster. The recipient recomputes it
+  during inspection.
+- The Welcome is sealed whole to the HPKE init key of the recipient's KeyPackage, so that
+  only the recipient can inspect it. Its `application_data` is the encoded introduction
+  (Section 8.6), which the recipient reads during inspection. Nothing else goes to the
+  recipient before it accepts.
+- After the one Add, no commit carries a proposal.
+
+[Open, deferred to [ONE2ONE]: which member commits first, and recovery when a turn is
+lost; whether the recipient's `prejoin` leaf may send application messages before its
+first commit; and how the recipient obtains the initiator's KeyPackage, which the Welcome
+names only by reference, once the initiator has replaced its record (Section 6.1.3), and
+whether the counter rule of Section 6.2 applies to it.]
 
 ### 8.2. Sending Groups
 
@@ -1913,7 +1929,9 @@ protocol limits both in these places:
 - **First contact.** A Welcome is encrypted to the init key of the recipient's last-resort
   KeyPackage, which is long-lived. Until the old private keys are deleted
   (Section 6.1.3), a compromise of the recipient's device exposes every Welcome sent to
-  that KeyPackage, and so the first epoch of every session founded from it.
+  that KeyPackage, and so the first epoch of every session founded from it. In a 1:1
+  session, until a member's first commit with an UpdatePath, the peer's commits are
+  encrypted to the leaf key of that member's KeyPackage, with the same exposure.
 - **A silent 1:1 peer.** A member commits only in its turn, and no frame is sent without
   user content (Section 9.1), so a compromised member's session heals only once both
   members have sent. A peer that stays silent blocks healing; the remedy is a new
@@ -2004,6 +2022,8 @@ group's required capabilities (Section 8.4).
 - [MLSPQ] draft-ietf-mls-pq-ciphersuites-08.
 - [SLIM] draft-robert-mls-slim-01.
 - [DMLS] draft-xue-distributed-mls-02.
+- [ONE2ONE] One-to-one sessions,
+  https://github.com/germ-network/mls-sessions/blob/278b3fe/docs/02-one-to-one.md.
 - [MIMI] draft-ietf-mimi-content-10.
 - [RAAE] draft-sullivan-cfrg-raae-04.
 - [SEAL] draft-sullivan-seal-concrete-01.
