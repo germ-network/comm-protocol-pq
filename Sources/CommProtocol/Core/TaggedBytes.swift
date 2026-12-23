@@ -13,10 +13,20 @@ struct TaggedBytes: Codable {
 	}
 
 	init(from decoder: any Decoder) throws {
-		fatalError("unimplemented")
+		var container = try decoder.arrayContainer(count: 2)
+		let number = try container.decode(UInt64.self)
+		guard let tag = UInt16(exactly: number) else {
+			throw DecodingError.dataCorruptedError(
+				in: container, debugDescription: "\(number) does not fit 16 bits.")
+		}
+		self.tag = tag
+		// swift-cbor returns a slice of the input.
+		bytes = Data(try container.decode(Data.self))
 	}
 
 	func encode(to encoder: any Encoder) throws {
-		fatalError("unimplemented")
+		var container = encoder.unkeyedContainer()
+		try container.encode(tag)
+		try container.encode(bytes)
 	}
 }

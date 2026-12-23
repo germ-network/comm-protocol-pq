@@ -4,6 +4,28 @@ import Foundation
 public enum Claim: Hashable, Sendable {
 	/// The atproto account with this DID.
 	case atproto(DID)
+
+	/// Returns `nil` if the tag is not a known one, or the subject is not of its kind.
+	init?(_ encoded: TaggedBytes) {
+		switch ClaimTag(rawValue: encoded.tag) {
+		case .atproto:
+			guard let did = DID(utf8: encoded.bytes) else { return nil }
+			self = .atproto(did)
+		case nil: return nil
+		}
+	}
+
+	var tag: ClaimTag {
+		switch self {
+		case .atproto: .atproto
+		}
+	}
+
+	var subject: Data {
+		switch self {
+		case .atproto(let did): did.utf8
+		}
+	}
 }
 
 /// An immutable, well-formed binding of an identity key to the identity it stands for.
@@ -33,12 +55,30 @@ public struct IdentityDescriptor: Hashable, Sendable {
 		key: IdentityVerifyingKey, claim: Claim, lineage: LineageID?, depth: UInt64,
 		authority: DID?
 	) {
-		fatalError("unimplemented")
+		guard key.suite.claimTags.contains(claim.tag),
+			(lineage == nil) == (depth == 0),
+			key.suite != .suite0 || (lineage == nil && authority == nil)
+		else { return nil }
+		self.key = key
+		self.claim = claim
+		self.lineage = lineage
+		self.depth = depth
+		self.authority = authority
 	}
 
 	/// The reference that names this descriptor, hashed from its fields on each access.
 	public var reference: IdentityDescriptorRef {
-		fatalError("unimplemented")
+		let digest = key.suite.hash(
+			under: .identityDescriptor,
+			over: [
+				.uint16(key.suite.rawValue),
+				.uint16(claim.tag.rawValue), .bytes(claim.subject),
+				.uint16(key.scheme.rawValue), .bytes(key.rawRepresentation),
+				lineage.map { .bytes($0.genesis.bytes) } ?? .absent,
+				.uint64(depth),
+				authority.map { .bytes($0.utf8) } ?? .absent,
+			])
+		return IdentityDescriptorRef(suite: key.suite, digest: digest)
 	}
 
 	/// The lineage this descriptor belongs to. For a genesis, this computes `reference`.
@@ -60,10 +100,42 @@ extension IdentityDescriptor: Codable {
 	}
 
 	public init(from decoder: any Decoder) throws {
-		fatalError("unimplemented")
+		let container = try decoder.integerKeyedContainer(keyedBy: CodingKeys.self)
+		let suite = try container.decode(UInt64.self, forKey: .suite)
+		let typedKey = try container.decode(TaggedBytes.self, forKey: .key)
+		guard
+			let suite = UInt16(exactly: suite).flatMap(ProtocolSuite.init),
+			let scheme = SignatureScheme(rawValue: typedKey.tag),
+			let key = IdentityVerifyingKey(
+				suite: suite, scheme: scheme, rawRepresentation: typedKey.bytes),
+			let claim = Claim(try container.decode(TaggedBytes.self, forKey: .claim)),
+			let descriptor = Self(
+				key: key, claim: claim,
+				lineage: try container.decodeIfPresent(
+					LineageID.self, forKey: .lineage),
+				depth: try container.decode(UInt64.self, forKey: .depth),
+				authority: try container.decodeIfPresent(
+					DID.self, forKey: .authority))
+		else {
+			throw DecodingError.dataCorrupted(
+				.init(
+					codingPath: decoder.codingPath,
+					debugDescription: "Not a well-formed descriptor."))
+		}
+		self = descriptor
 	}
 
 	public func encode(to encoder: any Encoder) throws {
-		fatalError("unimplemented")
+		var container = encoder.container(keyedBy: CodingKeys.self)
+		try container.encode(key.suite.rawValue, forKey: .suite)
+		try container.encode(
+			TaggedBytes(tag: key.scheme.rawValue, bytes: key.rawRepresentation),
+			forKey: .key)
+		try container.encode(
+			TaggedBytes(tag: claim.tag.rawValue, bytes: claim.subject), forKey: .claim)
+		// Not `encodeIfPresent`: an absent value is null, not a missing key.
+		try container.encode(lineage, forKey: .lineage)
+		try container.encode(depth, forKey: .depth)
+		try container.encode(authority, forKey: .authority)
 	}
 }
