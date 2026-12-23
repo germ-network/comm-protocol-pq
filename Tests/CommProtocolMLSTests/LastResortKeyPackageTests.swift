@@ -87,14 +87,6 @@ struct LastResortKeyPackageTests {
 			SwiftCryptoProvider().cipherSuiteProvider(for: .mlkem768Aes256Mldsa65))
 	}
 
-	private func decode(_ keyPackage: Data) throws -> MLS.Slim.KeyPackage {
-		let message = try MLS.Slim.Message(mlsEncoded: keyPackage)
-		guard case .keyPackage(let decoded) = message else {
-			throw MLS.WireError.unknownWireFormat(message.wireFormat)
-		}
-		return decoded
-	}
-
 	/// Returns the KeyPackage that a reader finds for `owner`, and what `owner` stored to join with
 	/// it.
 	private func publish(
@@ -121,6 +113,13 @@ struct LastResortKeyPackageTests {
 		let carrier: MLS.Slim.LargeObjectCarrier
 	}
 
+	/// Reading `sent.welcome` where `sent` is consumed later crashes the optimizer of Swift 6.4.2.
+	private func welcome(
+		of sent: borrowing MLS.Slim.SentCommit
+	) -> MLS.Slim.SentWelcome? {
+		sent.welcome
+	}
+
 	/// Returns a group that Alice founds with Bob's published KeyPackage, as she has it and as Bob
 	/// joins it.
 	private func foundGroup() throws -> (alice: Member, bob: Member) {
@@ -132,7 +131,7 @@ struct LastResortKeyPackageTests {
 		) throws -> MLS.Slim.LargeObjectCarrier {
 			try #require(
 				try MLS.Slim.LargeObjectCarrier(
-					objects, referencedBy: decode(keyPackage)))
+					objects, referencedBy: .init(published: keyPackage)))
 		}
 		let required = MLS.Extension(
 			type: .init(.requiredCapabilities),
@@ -141,18 +140,19 @@ struct LastResortKeyPackageTests {
 			).mlsEncoded())
 		let founded = try MLS.Slim.Group.create(
 			provider, groupID: Data("group".utf8),
-			keyPackage: decode(aliceStored.keyPackage),
+			keyPackage: .init(published: aliceStored.keyPackage),
 			carrier: carrier(aliceStored.keyPackage, aliceStored.objects),
 			leafSecretKey: .init(aliceStored.encryptionKey), extensions: [required],
 			epochSecret: .init(bytes: provider.randomBytes(48)),
 			lifetimeCheck: .unchecked)
 		let bobCarrier = try carrier(bobRecord.keyPackage, bobRecord.objects)
 		let sent = try founded.committing(
-			provider, proposals: [.proposal(.add(decode(bobRecord.keyPackage)))],
+			provider,
+			proposals: [.proposal(.add(.init(published: bobRecord.keyPackage)))],
 			carrier: bobCarrier, sign: sign(with: aliceStored.signatureKey),
 			randomness: nil, lifetimeCheck: .unchecked
 		).takeOutput()
-		let sentWelcome = sent.welcome
+		let sentWelcome = self.welcome(of: sent)
 		let welcome = try #require(sentWelcome)
 		let added = try sent.takePending().apply(onto: founded).group
 
@@ -160,7 +160,7 @@ struct LastResortKeyPackageTests {
 			provider, welcome: welcome.message,
 			carrier: carrier(aliceRecord.keyPackage, aliceRecord.objects)
 				+ carrier(bobStored.keyPackage, bobStored.objects),
-			keyPackage: decode(bobStored.keyPackage),
+			keyPackage: .init(published: bobStored.keyPackage),
 			initSecretKey: .init(bobStored.initKey),
 			leafSecretKey: .init(bobStored.encryptionKey))
 		let both =
@@ -315,7 +315,8 @@ struct LastResortKeyPackageTests {
 
 		var drawn: [[UInt16]] = []
 		for _ in 0..<10 {
-			let keyPackage = try decode(alice.makeKeyPackage().ownKeyPackage.keyPackage)
+			let keyPackage = try MLS.Slim.KeyPackage(
+				published: alice.makeKeyPackage().ownKeyPackage.keyPackage)
 			let leaf = keyPackage.leafNode
 			let capabilities = leaf.capabilities
 			#expect(capabilities.versions == [.mls10])

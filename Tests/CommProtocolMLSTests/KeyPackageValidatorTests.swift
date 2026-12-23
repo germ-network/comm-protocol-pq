@@ -1,4 +1,3 @@
-import CommProtocolMLS
 import Crypto
 import Foundation
 import MLSCodec
@@ -7,6 +6,7 @@ import MLSProfileSlim
 import Testing
 
 @testable import CommProtocol
+@testable import CommProtocolMLS
 
 /// KeyPackages here are made with SlimMLS directly, so that each can break one rule.
 struct KeyPackageValidatorTests {
@@ -21,15 +21,7 @@ struct KeyPackageValidatorTests {
 			get throws { try MLS.Slim.Message.keyPackage(keyPackage).mlsEncoded() }
 		}
 
-		/// The init key, the encryption key, the signature key, the credential and the signature.
-		var objects: [Data] {
-			get throws {
-				try carrier.hpkePublicKeys.map { try $0.mlsEncoded() }
-					+ carrier.signaturePublicKeys.map { try $0.mlsEncoded() }
-					+ carrier.credentials.map { try $0.mlsEncoded() }
-					+ carrier.signatures.map { try $0.mlsEncoded() }
-			}
-		}
+		var objects: [Data] { get throws { try carrier.objects } }
 	}
 
 	private let provider: any MLS.CipherSuiteProvider
@@ -291,6 +283,42 @@ struct KeyPackageValidatorTests {
 			#expect(try contents(of: sample(initKey: key)) == nil)
 			#expect(try contents(of: sample(encryptionKey: key)) == nil)
 		}
+	}
+
+	@Test("A KeyPackage above the size limit isn't valid, though nothing else is wrong with it")
+	func limitsSize() throws {
+		func sample(paddedTo size: Int) throws -> Sample {
+			func padded(by count: Int) throws -> Sample {
+				try self.sample(outerExtensions: [
+					.init(
+						type: .init(rawValue: 0xF0F0),
+						data: Data(count: count))
+				])
+			}
+			// With this much, every length before the padding has its final size.
+			let start = 2000
+			return try padded(by: start + size - padded(by: start).encoded.count)
+		}
+		let largest = try sample(paddedTo: 4096)
+		#expect(try largest.encoded.count == 4096)
+		#expect(try contents(of: largest) != nil)
+		let tooLarge = try sample(paddedTo: 4097)
+		#expect(try tooLarge.encoded.count == 4097)
+		#expect(try contents(of: tooLarge) == nil)
+	}
+
+	@Test("A KeyPackage isn't valid with more or larger objects than a record can have")
+	func limitsObjects() throws {
+		let sample = try sample()
+		let objects = try sample.objects
+		func isValid(with others: [Data]) throws -> Bool {
+			try contents(of: sample, objects: objects + others) != nil
+		}
+		let empty = [Data](repeating: Data(), count: 28)
+		#expect(try isValid(with: Array(empty.dropLast())))
+		#expect(try !isValid(with: empty))
+		#expect(try isValid(with: [Data(count: 65536)]))
+		#expect(try !isValid(with: [Data(count: 65537)]))
 	}
 
 	@Test("Unknown capabilities and extensions don't make a KeyPackage invalid")

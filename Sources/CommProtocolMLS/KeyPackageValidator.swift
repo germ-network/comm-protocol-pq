@@ -9,15 +9,34 @@ import MLSProfileSlim
 /// It exists on every system that this package supports.
 let sessionProvider = SwiftCryptoProvider().cipherSuiteProvider(for: .mlkem768Aes256Mldsa65)!
 
-/// Checks the KeyPackages of the key directory with SlimMLS.
+/// Limits on what is read of a record, which anyone can publish. They bound the work before the
+/// signature is checked.
+private enum Limit {
+	/// The size of an encoded KeyPackage, in bytes. One made here has less than 400.
+	static let keyPackageByteCount = 4096
+	/// The number of `objects`, by the record's lexicon.
+	static let objectCount = 32
+	/// The size of each of the `objects`, in bytes, by the record's lexicon.
+	static let objectByteCount = 65536
+}
+
+/// A validator of KeyPackages that uses SlimMLS.
+///
+/// It takes only KeyPackages of the session's ciphersuite, 0x0021, of at most 4096 bytes, encoded as
+/// in a `KeyPackageRecord`. It takes at most 32 objects of at most 65,536 bytes each, and ignores
+/// those that the KeyPackage doesn't reference.
 public struct KeyPackageValidator: KeyPackageValidating, Sendable {
 	/// Creates a validator.
 	public init() {}
 
+	/// Returns what a KeyPackage says, or `nil` if it isn't valid. Its lifetime isn't judged.
 	public func validatedContents(
 		of keyPackage: Data, resolvingFrom objects: [Data]
 	) -> KeyPackageContents? {
-		guard let keyPackage = try? MLS.Slim.KeyPackage(published: keyPackage),
+		guard keyPackage.count <= Limit.keyPackageByteCount,
+			objects.count <= Limit.objectCount,
+			objects.allSatisfy({ $0.count <= Limit.objectByteCount }),
+			let keyPackage = try? MLS.Slim.KeyPackage(published: keyPackage),
 			let carrier = MLS.Slim.LargeObjectCarrier(
 				objects, referencedBy: keyPackage),
 			(try? checkRules(of: keyPackage, with: carrier)) != nil,
@@ -59,7 +78,7 @@ private func checkRules(
 }
 
 extension SlimKeyPackageRef {
-	/// Computes the reference to a KeyPackage that is encoded as in a `KeyPackageRecord`.
+	/// Creates the reference to a KeyPackage that is encoded as in a `KeyPackageRecord`.
 	///
 	/// Throws if it is malformed or of a ciphersuite that no session uses. Nothing else about it is
 	/// checked.
@@ -67,7 +86,7 @@ extension SlimKeyPackageRef {
 		try self.init(MLS.Slim.KeyPackage(published: keyPackage))
 	}
 
-	/// Computes the reference to a KeyPackage of the session's ciphersuite.
+	/// Creates the reference to a KeyPackage of the session's ciphersuite.
 	init(_ keyPackage: MLS.Slim.KeyPackage) throws {
 		self.init(
 			try MLS.Slim.KeyPackageRef.compute(for: keyPackage, using: sessionProvider)
@@ -79,7 +98,7 @@ extension MLS.Slim.KeyPackage {
 	/// Decodes a KeyPackage of the session's ciphersuite that is encoded as in a
 	/// `KeyPackageRecord`: "standalone KeyPackage publication MUST use the mls_slim_key_package wire
 	/// format" (draft-robert-mls-slim-01 section 7).
-	fileprivate init(published encoded: Data) throws {
+	init(published encoded: Data) throws {
 		let message = try MLS.Slim.Message(mlsEncoded: encoded)
 		guard case .keyPackage(let keyPackage) = message else {
 			throw MLS.WireError.unknownWireFormat(message.wireFormat)
@@ -108,6 +127,16 @@ extension MLS.Slim.LargeObjectCarrier {
 			hpkePublicKeys: [initKey, encryptionKey],
 			signaturePublicKeys: [signatureKey], credentials: [credential],
 			signatures: [signature])
+	}
+
+	/// The public objects of a KeyPackage, encoded as in a `KeyPackageRecord`.
+	var objects: [Data] {
+		get throws {
+			try hpkePublicKeys.map { try $0.mlsEncoded() }
+				+ signaturePublicKeys.map { try $0.mlsEncoded() }
+				+ credentials.map { try $0.mlsEncoded() }
+				+ signatures.map { try $0.mlsEncoded() }
+		}
 	}
 }
 

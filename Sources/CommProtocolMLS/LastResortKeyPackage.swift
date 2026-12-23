@@ -86,10 +86,7 @@ extension KeyPackagePublication {
 
 		let own = OwnKeyPackage(
 			keyPackage: try MLS.Slim.Message.keyPackage(keyPackages[0]).mlsEncoded(),
-			objects: try carrier.hpkePublicKeys.map { try $0.mlsEncoded() }
-				+ carrier.signaturePublicKeys.map { try $0.mlsEncoded() }
-				+ carrier.credentials.map { try $0.mlsEncoded() }
-				+ carrier.signatures.map { try $0.mlsEncoded() },
+			objects: try carrier.objects,
 			initKey: initSecretKey.data.withUnsafeBytes { Data($0) },
 			encryptionKey: encryptionSecretKey.data.withUnsafeBytes { Data($0) },
 			signatureKey: signatureKey.seedRepresentation)
