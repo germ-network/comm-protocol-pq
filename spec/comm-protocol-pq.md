@@ -895,7 +895,7 @@ lineage by one succession hop.
 
 ### 7.1. Deriving the Suite-0 Descriptor
 
-Given a DID `d` and the latest revision of its `com.germnetwork.declaration` record `R`:
+Given a DID `d` and its current `com.germnetwork.declaration` record `R` (record key `self`):
 
 1. `R.currentKey` MUST be 33 bytes whose first byte is `0x03` (`curve25519Signing` in the
    encoding of [ACP]'s `TypedKeyMaterial`). Otherwise `R` contains no valid key, and `d` has
@@ -909,7 +909,9 @@ Given a DID `d` and the latest revision of its `com.germnetwork.declaration` rec
 
    and its IdentityDescriptorRef is computed by Section 5.1 with SHA-256.
 
-Only the key in the latest revision of `R` counts.
+No other key counts. The record's `continuityProofs`, which let the predecessor protocol
+roll its key, are ignored, so a peer that knew only an earlier classical key sees a
+discontinuous change.
 
 ### 7.2. The First Post-Quantum Descriptor
 
