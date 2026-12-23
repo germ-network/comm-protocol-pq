@@ -3,8 +3,6 @@ import Testing
 
 @testable import CommProtocol
 
-/// Only suite 1 is ever published, so where a migration needs an older suite, suite 0 stands in
-/// for it.
 struct RecordWritePlanTests {
 	// MARK: An identity key
 
@@ -91,30 +89,10 @@ struct RecordWritePlanTests {
 		Issue.record("unimplemented")
 	}
 
-	// MARK: A suite migration
-
-	@Test("Each write of a migration carries both suites, the newer with the higher counters")
-	func migrationWritesBothSuites() throws {
-		Issue.record("unimplemented")
-	}
-
-	@Test("The newer suite's successions keep the hop from the older suite's key")
-	func migrationKeepsLinkingHop() throws {
-		Issue.record("unimplemented")
-	}
-
-	@Test("A KeyPackage can't be replaced in one suite of two")
-	func refusesPartialMigrationWrite() throws {
-		Issue.record("unimplemented")
-	}
-
-	@Test("Publishing the newer suite alone deletes the older suite's records")
-	func endsMigration() throws {
-		Issue.record("unimplemented")
-	}
-
-	@Test("Publishing the older suite alone is refused once the newer is published")
-	func refusesToLeaveNewerSuite() throws {
+	@Test(
+		"Nothing is written while the repository has records of a suite the write leaves out"
+	)
+	func refusesToLeaveOutSuite() throws {
 		Issue.record("unimplemented")
 	}
 }
