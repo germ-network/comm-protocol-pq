@@ -34,8 +34,8 @@ struct RecordMappingTests {
 		return try #require(object["defs"] as? [String: Any])
 	}
 
-	/// Expects `value` to have the fields that `object`, a lexicon's `object` type, requires, each
-	/// of its type, and no others but those of `added`.
+	/// Expects `value` to have the fields that `object`, a lexicon's `object` type, requires, and
+	/// no others but those it defines, each of its type, and those of `added`.
 	private func expect(
 		_ value: DAGCBORValue, toFit object: Any?, in definitions: [String: Any],
 		added: Set<String> = []
@@ -47,9 +47,9 @@ struct RecordMappingTests {
 			return
 		}
 		#expect(fields.map(\.key).count == Set(fields.map(\.key)).count)
-		#expect(
-			Set(fields.map(\.key))
-				== Set(try #require(object["required"] as? [String])).union(added))
+		let keys = Set(fields.map(\.key))
+		#expect(keys.isSuperset(of: try #require(object["required"] as? [String])))
+		#expect(keys.isSubset(of: added.union(properties.keys)))
 		for (key, field) in fields where !added.contains(key) {
 			let property = try #require(properties[key])
 			try expect(field, toBe: property, in: definitions)
@@ -76,7 +76,7 @@ struct RecordMappingTests {
 		default: Issue.record("unexpected type \(type)")
 		}
 	}
-	@Test("A written record has the type and exactly the fields that its lexicon requires")
+	@Test("A written record has its type and the fields of its lexicon, with all it requires")
 	func writesLexiconFields() throws {
 		for (collection, record) in [
 			("lexicon.placeholder.messaging.currentKey", currentKey.dataModel),

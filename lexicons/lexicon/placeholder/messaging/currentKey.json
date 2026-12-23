@@ -13,8 +13,7 @@
           "identityDescriptor",
           "succession",
           "did",
-          "counter",
-          "sigV1"
+          "counter"
         ],
         "properties": {
           "identityDescriptor": {
@@ -39,6 +38,7 @@
           "counter": {
             "type": "integer",
             "minimum": 0,
+            "maximum": 9007199254740991,
             "description": "Increases with every write in this lineage, shared across suites. Readers refuse a lower value than they have seen."
           },
           "sigV1": {
