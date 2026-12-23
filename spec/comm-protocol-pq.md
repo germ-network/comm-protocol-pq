@@ -1901,7 +1901,9 @@ at once rather than lazily:
 
 1. It makes a succession, replaces the published KeyPackage (Section 6.1.3), and rotates
    every context promptly, without waiting for its next user send where the session
-   scheme allows it.
+   scheme allows it. A 1:1 session doesn't, since a commit waits for the member's turn and a
+   user's message. There the owner founds a new session with the new KeyPackage (Section 8.5).
+   The earlier session keeps the old leaf until a commit in it, or until it is dropped.
 2. It revokes any relay credential that party held (Section 14.9).
 
 A triggered rotation completes only as each context takes up the new leaf (Section 14.9).
