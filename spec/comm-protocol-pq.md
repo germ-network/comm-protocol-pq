@@ -1373,9 +1373,10 @@ Entry `acks[i]` describes the stream of the member with index `i`, under the lin
 member holds in the session carrying the frame. The acker's lineage, from the MLS sender,
 says only whose view it is.
 
-**Bitmap.** Bit `i` set means frame `high − 1 − i` is missing. Trailing zero bytes are
-trimmed, and an absent bitmap means none is missing. At most 128 bytes, so the window `W`
-is 1024 frames.
+**Bitmap.** Bit `i` set means frame `high − 1 − i` is missing. The bitmap is at most 128
+bytes, so the window is the `W` = 1024 frames below `high`, however long the bitmap received
+is. A sender trims trailing zero bytes, and leaves out a bitmap that marks nothing. A
+receiver accepts trailing zero bytes, and a byte that is left out marks nothing.
 
 Bit `i` of the bitmap is bit `i mod 8` of byte `i div 8`, counting from the most
 significant bit.
@@ -1396,7 +1397,7 @@ number below 1 names no frame: a sender leaves it clear, and a receiver ignores 
 
 1. Ignores the entry, not the frame, if `i` is out of range or is `S`'s own index.
 2. If `i` is its own index, applies the entry to its own stream. For each frame `f` it
-   sent with `high − W ≤ f.seq ≤ high`, where `W` is the window the bitmap covers:
+   sent with `high − W ≤ f.seq ≤ high`:
    1. It uses the entry for `f` only if `f` was carried by a session in which `S` is
       seated under `L_S`. Marks from any other lineage of `S`'s DID, including a new
       lineage that joined the stream after `f` was sent, are ignored for `f`. So is an
