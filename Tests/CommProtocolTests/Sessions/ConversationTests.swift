@@ -8,18 +8,18 @@ struct ConversationTests {
 	@Test("A founder and the peer that accepts exchange messages in the session")
 	func foundsAndAnswers() throws {
 		var (alice, bob) = try makeStrangers()
-		#expect(alice.chat.needsSession)
-		#expect(bob.chat.needsSession)
+		#expect(alice.needsSession)
+		#expect(bob.needsSession)
 
 		try alice.start(with: bob)
-		#expect(!alice.chat.needsSession)
+		#expect(!alice.needsSession)
 		try alice.deliver(to: &bob)
 		#expect(bob.chat.welcomes.count == 1)
-		#expect(bob.chat.needsSession)
+		#expect(bob.needsSession)
 		let isAccepted = try bob.accept(from: alice)
 		#expect(isAccepted)
 		#expect(bob.chat.welcomes.isEmpty)
-		#expect(!bob.chat.needsSession)
+		#expect(!bob.needsSession)
 
 		try bob.say("Hi")
 		#expect(bob.chat.texts == ["Hi"])
@@ -530,7 +530,7 @@ struct ConversationTests {
 		let pending = try #require(bob.chat.welcomes.first)
 		bob.chat.decline(pending)
 		try expectForgotten(declined)
-		#expect(bob.chat.needsSession)
+		#expect(bob.needsSession)
 
 		let refused = try receiveWelcome()
 		/// Has Bob accept `welcome`. Returns whether he is in its session.
@@ -548,7 +548,7 @@ struct ConversationTests {
 		isAccepted = accept(try #require(bob.chat.welcomes.first), isAdmitted: false)
 		#expect(!isAccepted)
 		try expectForgotten(refused)
-		#expect(bob.chat.needsSession)
+		#expect(bob.needsSession)
 
 		let accepted = try receiveWelcome()
 		try bob.accept(from: alice)

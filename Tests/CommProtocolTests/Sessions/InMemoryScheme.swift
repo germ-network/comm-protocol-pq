@@ -127,6 +127,8 @@ struct InMemoryGroup: SessionGroup {
 	private var ownEpoch = 0
 	private var peerEpoch = 0
 	private var nextLeaf: InMemoryScheme.Leaf?
+	/// Whether this member may make a commit now. A test sets it: the group doesn't take turns.
+	var isOwnTurn = true
 
 	fileprivate init(
 		groupID: Data, requiredCredentialTypes: Set<UInt16>, isInitiator: Bool,
@@ -142,13 +144,21 @@ struct InMemoryGroup: SessionGroup {
 	var ownLeaf: SeatView { view(of: own) }
 	var peerLeaf: SeatView { view(of: peer) }
 
-	mutating func protect(_ frame: Data) throws -> Data {
+	mutating func protect(
+		_ frame: Data, certifyingNewLeafKeyWith makeCredential: ((Data) throws -> Data)?
+	) throws -> Data {
 		defer { nextLeaf = nil }
+		if let makeCredential, isOwnTurn, nextLeaf == nil {
+			let key = Data("leaf key \(sentCount) of \(isInitiator)".utf8)
+			nextLeaf = InMemoryScheme.Leaf(
+				credentialType: own.credentialType,
+				credential: try makeCredential(key), key: key)
+		}
 		own = nextLeaf ?? own
 		return try protect(frame, committing: nextLeaf)
 	}
 
-	/// Has the next call of `protect(_:)` also make a commit that moves this member's leaf to `key`.
+	/// Has the next call of `protect(_:certifyingNewLeafKeyWith:)` also make a commit that moves this member's leaf to `key`.
 	mutating func prepareCommit(movingTo key: Data, with credential: Data) {
 		nextLeaf = InMemoryScheme.Leaf(
 			credentialType: own.credentialType, credential: credential, key: key)
@@ -213,5 +223,12 @@ struct InMemoryGroup: SessionGroup {
 			groupID: groupID, requiredCredentialTypes: requiredCredentialTypes,
 			credentialType: leaf.credentialType, credential: leaf.credential,
 			key: leaf.key, keyScheme: 0x0905)
+	}
+}
+
+extension SessionGroup {
+	/// Protects `frame` when there is no new identity key to take up.
+	mutating func protect(_ frame: Data) throws -> Data {
+		try protect(frame, certifyingNewLeafKeyWith: nil)
 	}
 }

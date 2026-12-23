@@ -20,6 +20,14 @@ extension Identity {
 			cid: "key record \(counter)", revision: "3l2222222222\(revision)")
 	}
 
+	/// Returns this identity as its owner uses it, once it has read the key record that names it.
+	func published() throws -> OwnIdentity {
+		let reading = KeyRecordReading(
+			of: descriptor.claim.did, from: [try keyRecord(at: 2)], comparedWith: nil)
+		return try #require(
+			reading?.usablePin.flatMap { OwnIdentity(signingKey: key, pin: $0) })
+	}
+
 	/// Returns this identity's leaf credential, encoded.
 	func leafCredential(
 		in context: CredentialContext = .prejoin, scheme: UInt16 = 0x0905,

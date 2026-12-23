@@ -6,6 +6,24 @@ public enum Retention {
 	/// long a sender keeps a commit for re-sending, an issuer keeps a replaced standing grant
 	/// registered, and an owner keeps a replaced KeyPackage's private keys.
 	public static let absenceHorizon: TimeInterval = 90 * 86_400
+
+	/// Returns when to delete the private keys of a KeyPackage that this member has replaced, at the
+	/// latest: "once the absence horizon has passed since" one day after the replacement (spec section
+	/// 6.1.3).
+	///
+	/// Delete them sooner if every mailbox was drained since, in a drain that started at least one day
+	/// after the replacement: no initiator may deliver a Welcome to that KeyPackage by then. That is
+	/// each mailbox in every conversation's `grants.ownMailboxKeys`, the DID mailboxes, and those of the
+	/// predecessor protocol's grants, and what they held was passed to `Conversation.receive`.
+	///
+	/// - Parameter replacedAt: When the write that replaced it was applied, or any later time. If a
+	///   write seems to have failed, its KeyPackage may have been published too: keep its keys as
+	///   well, and count from when this member's own records show another.
+	public static func keyDeletionDeadline(
+		forKeyPackageReplacedAt replacedAt: Date
+	) -> Date {
+		replacedAt
+	}
 }
 
 /// A client of the relays that store and forward this protocol's ciphertexts.
