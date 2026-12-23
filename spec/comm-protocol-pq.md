@@ -1165,7 +1165,7 @@ CohortEnvelope = {
   ? 3 => bstr .cbor Content     ; content
   ? 4 => bstr .size 16         ; thread: absent for the cohort's default thread
   ? 5 => { + uint => Supply }   ; grants: by member index, Grants (Section 10.1)
-  ? 6 => bstr .size 32          ; standingGrant: the sender's replacement standing grant (Section 10.4)
+  ? 6 => bstr .size 32          ; standingGrant: the sender's first or replacement standing grant (Section 10.4)
   * int => any                        ; unknown keys, ignored
 }
 
@@ -1201,8 +1201,9 @@ running low (Section 10.1). A receiver ignores an entry for any index other than
 Every member can read every member's entries, so a dishonest member could spend another's
 grants; grants only admit messages, so this is accepted.
 
-**Standing grant.** `standingGrant` carries a replacement for the sender's standing grant
-in this cohort. The sender includes it in every frame it sends until every member's
+**Standing grant.** `standingGrant` carries the sender's standing grant in this cohort:
+its first, unless every member has joined a session whose Introduction carried it, or a
+replacement. The sender includes it in every frame it sends until every member's
 acknowledgement covers a frame that carried it (Section 10.4).
 
 **Thread.** `thread` names a conversation among the cohort. It labels the frame and does
@@ -1552,8 +1553,9 @@ session without the DID mailbox.
   the issuer's KeyPackage record names, then proceeds as with a grant. A change of relay
   therefore carries every standing grant with it; the issuer registers its standing grants
   at a new relay before naming it.
-- Each member issues one standing grant per cohort and sends it in the Introduction
-  (Section 8.6), as `standingGrant`.
+- Each member issues one standing grant per cohort and sends it as `standingGrant`: a
+  founder in the Introduction (Section 8.6), and any member in the cohort envelope
+  (Section 9.2) while another member may not hold it.
 - An issuer SHOULD register standing grants in batches, ahead of need and at randomized
   times, and take one from that pool when it starts or accepts a session. Registering one
   just after a DID-mailbox delivery would let the relay tie the standing grant, and every
