@@ -1675,6 +1675,9 @@ and re-sent commits (Section 8.2) make delivery reliable above it.
 The relay's wire interface (requests, payloads, challenges, responses) is defined by the
 relay specification [PMR]. This section defines what the protocol requires of it.
 
+[Open: [PMR], at the revision cited, has no way to register a standing grant, and defines the
+signature on a DID-mailbox delivery only for Ed25519.]
+
 ### 10.1. Grants
 
 A **grant** is permission to deliver to one mailbox. It is the primary means of reaching
