@@ -31,7 +31,12 @@ extension IdentityDescriptorRef {
 	///
 	/// After `nil`, discard the candidate: the reference stays unresolved, not invalid.
 	func descriptor(from candidate: Data) -> IdentityDescriptor? {
-		fatalError("unimplemented")
+		guard
+			let descriptor = try? StrictCBOR.decodeCanonical(
+				IdentityDescriptor.self, from: candidate),
+			descriptor.reference == self
+		else { return nil }
+		return descriptor
 	}
 }
 
