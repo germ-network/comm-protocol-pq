@@ -7,16 +7,24 @@ public struct MailboxKey: Hashable, Sendable {
 
 	/// Creates a key from `bytes`, or returns `nil` unless there are 32 of them.
 	public init?(_ bytes: Data) {
-		fatalError("unimplemented")
+		guard bytes.count == 32 else { return nil }
+		self.bytes = Data(bytes)
 	}
 }
 
 extension MailboxKey: Codable {
 	public init(from decoder: any Decoder) throws {
-		fatalError("unimplemented")
+		guard let key = Self(try decoder.byteString()) else {
+			throw DecodingError.dataCorrupted(
+				.init(
+					codingPath: decoder.codingPath,
+					debugDescription: "A mailbox key is 32 bytes."))
+		}
+		self = key
 	}
 
 	public func encode(to encoder: any Encoder) throws {
-		fatalError("unimplemented")
+		var container = encoder.singleValueContainer()
+		try container.encode(bytes)
 	}
 }
