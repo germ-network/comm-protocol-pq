@@ -1885,7 +1885,8 @@ The published KeyPackage (Section 6.1.3) is replaced on its own schedule.
 ### 11.2. Taking Up a New Identity Key
 
 1. The owner MUST publish the new key record (Section 6.1.5) before any commit that
-   presents the new descriptor.
+   presents the new descriptor. It SHOULD first read the record back through its key monitors,
+   since peers can't resolve the descriptor while a monitor lags.
 2. It then takes up the new descriptor in each context lazily, at its next commit there
    (Section 9.1).
 3. A commit never carries the new IdentityDescriptor. Members resolve it from the key record
