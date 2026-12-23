@@ -2,7 +2,7 @@ import Foundation
 
 /// The record that publishes an identity key, with the fields it carries.
 ///
-/// Nothing about them is checked. `signedDescriptor()` checks the signature.
+/// Nothing about them is checked, not even the signature.
 public struct CurrentKeyRecord: Hashable, Sendable {
 	/// A succession as the record carries it.
 	public struct Hop: Hashable, Sendable {

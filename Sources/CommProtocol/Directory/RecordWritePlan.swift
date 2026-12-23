@@ -42,7 +42,12 @@ public struct IdentityPublication: Sendable {
 	///   none for a genesis. A reader that last saw a key from before the oldest sees a
 	///   discontinuous change.
 	public init?(keyPackage: KeyPackagePublication, hops: [SuccessionHop]) {
-		fatalError("unimplemented")
+		let descriptor = keyPackage.descriptor
+		guard hops.isEmpty == (descriptor.depth == 0),
+			hops.areValid(leadingTo: descriptor)
+		else { return nil }
+		self.keyPackage = keyPackage
+		self.hops = hops
 	}
 }
 
@@ -62,7 +67,7 @@ public struct ClassicalDeclaration: Hashable, Sendable {
 	}
 }
 
-/// What the owner's repository holds before a write.
+/// What the repository of the publication's DID holds before a write.
 ///
 /// "A writer MUST read the current records before writing" (spec section 6.1.5). List both
 /// collections to find them all, and include a record that a reader would treat as absent. Leave
@@ -98,7 +103,8 @@ public struct PublishedRecords: Sendable {
 /// ones.
 ///
 /// The repository alone doesn't give them: a record can have been deleted, or its host can serve
-/// an old one.
+/// an old one. All holders of the identity key need them: with new counters, a lineage that
+/// another one has replaced can't be told from a new one.
 public struct RecordCounters: Codable, Hashable, Sendable {
 	/// The highest counter, which "stays exact in JSON" (spec section 6.1.5).
 	static let maximum: UInt64 = (1 << 53) - 1
@@ -115,14 +121,18 @@ public struct RecordCounters: Codable, Hashable, Sendable {
 /// Why a write can't be made.
 public enum RecordWriteError: Error {
 	/// The repository has a record of a newer format or suite than this library writes, so only
-	/// a newer client of the account may write.
+	/// a newer client of the account may write. If no client of the account wrote it, delete it.
 	case newerFormat
 	/// The published identity keys aren't those the write builds on: another holder of the
 	/// identity key has replaced them, the successions were trimmed past them, or the write
 	/// leaves out a suite that is published.
 	///
+	/// If they are an old state of this lineage that the successions no longer reach, delete them.
 	/// If they are of another lineage, start a new one. To publish the old lineage again, delete
-	/// their records first; peers that have read them will refuse it.
+	/// their records first; peers that have read them will refuse it. If they are only what a new
+	/// lineage's first write failed to replace, plan that write again with new counters.
+	///
+	/// A record under suite 0 is never valid. Delete it.
 	case notCurrent
 	/// The successions don't start from the declared classical key. If the classical keys are no
 	/// longer valid, delete the declaration first, in a write of the application's own.
@@ -156,8 +166,9 @@ public struct RecordWritePlan: Sendable {
 	///   - declaration: A new declaration. Its key, or else that of the published one, has to be
 	///     the root of the lineage, so a new lineage needs a new declaration.
 	///   - published: The records in the repository.
-	///   - counters: The lineage's counters after the last plan this writer made, or new ones.
-	///   - keyPackageReference: Returns the reference to an encoded KeyPackage.
+	///   - counters: The lineage's counters after the last plan that a holder made, or new ones.
+	///   - keyPackageReference: Returns the reference to an encoded KeyPackage. Throws only if it
+	///     is malformed: a published record whose reference can't be had is not counted.
 	/// - Throws: `RecordWriteError`, or an error from `keyPackageReference` or from signing.
 	public init(
 		publishing identity: IdentityPublication,
@@ -166,7 +177,41 @@ public struct RecordWritePlan: Sendable {
 		counters: RecordCounters,
 		keyPackageReference: (Data) throws -> SlimKeyPackageRef
 	) throws {
-		fatalError("unimplemented")
+		let descriptor = identity.keyPackage.descriptor
+		let predecessors = identity.hops.map(\.predecessor)
+		suite = descriptor.key.suite
+		try published.checkCanWrite(suite)
+
+		var counters = counters
+		if let current = published.validKey(of: suite, for: descriptor.claim) {
+			if current.descriptor.lineageID == descriptor.lineageID {
+				guard ([descriptor] + predecessors).contains(current.descriptor)
+				else { throw RecordWriteError.notCurrent }
+				counters.currentKey = max(counters.currentKey, current.counter)
+			} else if counters.currentKey > 0 {
+				// Readers that saw the published lineage supersede this one "MUST
+				// reject the record" (spec section 6.2).
+				throw RecordWriteError.notCurrent
+			}
+		}
+
+		let root = (declaration?.currentKey ?? published.declaredKey).flatMap {
+			IdentityDescriptor(declaredKey: $0, by: descriptor.claim.did)
+		}
+		// A published declaration with no valid key binds nothing, but a new one needs a key.
+		guard root == nil ? declaration == nil : root == predecessors.first else {
+			throw RecordWriteError.missingHop
+		}
+
+		keyPackage = try counters.keyPackageRecord(
+			identity.keyPackage, signers: [descriptor] + predecessors, over: published,
+			reference: keyPackageReference)
+		counters.currentKey = try RecordCounters.next(after: counters.currentKey)
+		currentKey = try CurrentKeyRecord(
+			descriptor: descriptor, hops: identity.hops, counter: counters.currentKey,
+			signedBy: identity.keyPackage.signingKey)
+		self.declaration = declaration
+		self.counters = counters
 	}
 
 	/// Creates a plan that replaces the KeyPackage, or the relay, of the published identity key.
@@ -174,8 +219,9 @@ public struct RecordWritePlan: Sendable {
 	/// - Parameters:
 	///   - keyPackage: The KeyPackage to publish.
 	///   - published: The records in the repository.
-	///   - counters: The lineage's counters after the last plan this writer made, or new ones.
-	///   - keyPackageReference: Returns the reference to an encoded KeyPackage.
+	///   - counters: The lineage's counters after the last plan that a holder made, or new ones.
+	///   - keyPackageReference: Returns the reference to an encoded KeyPackage. Throws only if it
+	///     is malformed: a published record whose reference can't be had is not counted.
 	/// - Throws: `RecordWriteError`, or an error from `keyPackageReference` or from signing.
 	public init(
 		publishing keyPackage: KeyPackagePublication,
@@ -183,6 +229,80 @@ public struct RecordWritePlan: Sendable {
 		counters: RecordCounters,
 		keyPackageReference: (Data) throws -> SlimKeyPackageRef
 	) throws {
-		fatalError("unimplemented")
+		let descriptor = keyPackage.descriptor
+		suite = descriptor.key.suite
+		try published.checkCanWrite(suite)
+		guard let current = published.validKey(of: suite, for: descriptor.claim),
+			current.descriptor == descriptor
+		else { throw RecordWriteError.notCurrent }
+
+		var counters = counters
+		counters.currentKey = max(counters.currentKey, current.counter)
+		self.keyPackage = try counters.keyPackageRecord(
+			keyPackage, signers: [descriptor], over: published,
+			reference: keyPackageReference)
+		currentKey = nil
+		declaration = nil
+		self.counters = counters
+	}
+}
+
+extension PublishedRecords {
+	/// Throws unless a write of only the records of `suite` replaces no newer format, and leaves
+	/// out no published suite.
+	fileprivate func checkCanWrite(_ suite: ProtocolSuite) throws {
+		// "One version number spans record types" (spec section 6.1.1).
+		let versions =
+			currentKeys.values.flatMap(\.signatures.keys)
+			+ keyPackages.values.flatMap(\.signatures.keys)
+		guard !omitsNewerRecords, versions.allSatisfy({ $0 <= 1 }) else {
+			throw RecordWriteError.newerFormat
+		}
+		guard Set(currentKeys.keys).union(keyPackages.keys).isSubset(of: [suite]) else {
+			throw RecordWriteError.notCurrent
+		}
+	}
+
+	/// Returns the identity key that a reader finds for a suite, with its record's counter.
+	fileprivate func validKey(
+		of suite: ProtocolSuite, for claim: Claim
+	) -> (descriptor: IdentityDescriptor, counter: UInt64)? {
+		guard let record = currentKeys[suite], record.did == claim.did,
+			let descriptor = record.signedDescriptor(),
+			descriptor.key.suite == suite, descriptor.claim == claim
+		else { return nil }
+		return (descriptor, record.counter)
+	}
+}
+
+extension RecordCounters {
+	fileprivate static func next(after counter: UInt64) throws -> UInt64 {
+		guard counter < maximum else { throw RecordWriteError.countersExhausted }
+		return counter + 1
+	}
+
+	/// Creates the KeyPackage record of `publication`, and advances its counter past the
+	/// published record's if one of `signers`, the lineage's descriptors, signed that.
+	fileprivate mutating func keyPackageRecord(
+		_ publication: KeyPackagePublication, signers: [IdentityDescriptor],
+		over published: PublishedRecords,
+		reference: (Data) throws -> SlimKeyPackageRef
+	) throws -> KeyPackageRecord {
+		let descriptor = publication.descriptor
+		if let record = published.keyPackages[descriptor.key.suite],
+			let recordReference = try? reference(record.keyPackage),
+			signers.contains(where: {
+				$0.key.suite == descriptor.key.suite
+					&& record.isSigned(
+						by: $0, reference: recordReference,
+						in: descriptor.claim.did)
+			})
+		{
+			keyPackage = max(keyPackage, record.counter)
+		}
+		keyPackage = try Self.next(after: keyPackage)
+		return try KeyPackageRecord(
+			publication, reference: try reference(publication.keyPackage),
+			counter: keyPackage)
 	}
 }
