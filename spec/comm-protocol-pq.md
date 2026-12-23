@@ -675,11 +675,15 @@ These checks bind a record to the DID's repository, which is classical (Section 
 The identity-key signatures of Section 6.1 bind its content to the identity key.
 
 **Several monitors.** Records verify themselves, so a monitor can withhold a record or
-serve a stale one but cannot forge one. A reader that asks several monitors takes the
-valid record with the highest counter or, between records of different lineages, the one
-whose repository commit has the latest `rev`, compared as TIDs [ATPROTO]; it needs no
-vote. Freshness hints, where a monitor gives them, are at most a reason to ask another
-monitor.
+serve a stale one but cannot forge one. A reader that asks several monitors needs no vote. It
+first drops the key and KeyPackage records that are invalid or that its pin refuses (below).
+Within a lineage it takes the record with the highest counter, and of two with the same
+counter the one whose repository commit has the later `rev`, compared as TIDs [ATPROTO].
+Between lineages it then takes the one whose commit has the latest `rev`. A record of a new
+lineage that is only stale (below) is not dropped: otherwise a monitor that still serves the
+pinned lineage would hide the new one of an owner who recovers from a far-future `rev`
+(Section 14.2). Freshness hints, where a monitor gives them, are at most a reason to ask
+another monitor.
 
 **Pins.** For each DID it reads, a reader keeps:
 
