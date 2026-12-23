@@ -146,9 +146,18 @@ public struct GrantBook: Codable, Sendable {
 
 	/// Adds this member's own entry of the `grants` that `member` sent.
 	///
-	/// It displaces the grants held from `member` for any host it does not name.
+	/// It displaces the grants held from `member` for any host it does not name. Pass in each
+	/// frame's or Introduction's `grants` once, or a grant already used is held again.
 	public mutating func receive(grants: [UInt64: Supply], from member: UInt64) {
-		fatalError("unimplemented")
+		guard var held = members[member]?.held,
+			let received = grants[ownIndex]?.grants, !received.isEmpty
+		else { return }
+		let hosts = Set(received.map(\.host))
+		held.removeAll { !hosts.contains($0.host) }
+		for grant in received where !held.contains(where: { $0.key == grant.key }) {
+			held.append(grant)
+		}
+		members[member]?.held = held
 	}
 
 	/// Takes the standing grant `member` sent in the frame numbered `seq` of its current
@@ -160,7 +169,11 @@ public struct GrantBook: Codable, Sendable {
 	public mutating func receive(
 		standingGrant key: MailboxKey, from member: UInt64, inFrame seq: UInt64
 	) {
-		fatalError("unimplemented")
+		guard let holding = members[member], seq >= holding.heldStandingGrantSeq else {
+			return
+		}
+		members[member]?.heldStandingGrant = key
+		members[member]?.heldStandingGrantSeq = seq
 	}
 
 	/// Takes the standing grant in an Introduction `member` founded a session with, unless the
@@ -171,7 +184,7 @@ public struct GrantBook: Codable, Sendable {
 	public mutating func receive(
 		introducedStandingGrant key: MailboxKey, from member: UInt64
 	) {
-		fatalError("unimplemented")
+		receive(standingGrant: key, from: member, inFrame: 0)
 	}
 
 	/// Returns where to deliver a message to `member`, using up the grant it returns.
@@ -179,12 +192,18 @@ public struct GrantBook: Codable, Sendable {
 	/// The soonest-expiring grant comes first, then the standing grant. Returns `nil` if there
 	/// is neither.
 	public mutating func takeAddress(for member: UInt64, now: Date) -> DeliveryAddress? {
-		fatalError("unimplemented")
+		guard var held = members[member]?.held else { return nil }
+		held.removeAll { !$0.isUsable(at: now) }
+		let soonest = held.indices.min { held[$0].expiry < held[$1].expiry }
+		let grant = soonest.map { held.remove(at: $0) }
+		members[member]?.held = held
+		return grant.map(DeliveryAddress.grant)
+			?? members[member]?.heldStandingGrant.map(DeliveryAddress.standingGrant)
 	}
 
 	/// Returns the standing grant held from `member`, through which a Welcome can be delivered.
 	public func heldStandingGrant(from member: UInt64) -> MailboxKey? {
-		fatalError("unimplemented")
+		members[member]?.heldStandingGrant
 	}
 
 	// MARK: New lineages
@@ -197,6 +216,7 @@ public struct GrantBook: Codable, Sendable {
 	/// replaces it. Pass in nothing further from the old stream.
 	public mutating func restartStream(of member: UInt64) {
 		members[member]?.issued = []
+		members[member]?.heldStandingGrantSeq = 0
 	}
 }
 
