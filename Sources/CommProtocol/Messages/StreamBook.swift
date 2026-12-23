@@ -16,7 +16,8 @@ struct SentStream: Codable, Sendable {
 
 	/// Returns the number for the next frame, and records it as sent.
 	mutating func takeNextSeq() -> UInt64 {
-		fatalError("unimplemented")
+		lastSeq += 1
+		return lastSeq
 	}
 }
 
@@ -59,24 +60,38 @@ struct StreamView: Codable, Sendable {
 
 	/// Returns whether a frame numbered `seq` was taken.
 	func contains(_ seq: UInt64) -> Bool {
-		fatalError("unimplemented")
+		taken.contains { $0.contains(seq) }
 	}
 
 	/// How many frames below `highest` were lost if no more arrive.
 	///
 	/// A reopened view counts from the lowest number it holds, since the view before it may have
-	/// taken the earlier ones; an acknowledgement still marks those missing. The sender chooses its numbers, so the count can be any size.
+	/// taken the earlier ones; an acknowledgement still marks those missing. The sender chooses
+	/// its numbers, so the count can be any size.
 	var holeCount: UInt64 {
-		fatalError("unimplemented")
+		guard let first = taken.first else { return 0 }
+		let gaps = zip(taken, taken.dropFirst()).map { $1.lowerBound - $0.upperBound - 1 }
+		// Numbering starts at 1, though a wrong frame may be numbered 0.
+		let start = reopenedAtDepth == nil ? min(1, first.lowerBound) : first.lowerBound
+		return gaps.reduce(first.lowerBound - start, +)
 	}
 
 	/// Returns whether the view takes frames from `sender`.
 	fileprivate func accepts(_ sender: SenderContext) -> Bool {
-		fatalError("unimplemented")
+		sender.lineage == lineage && sender.formationDepth >= reopenedAtDepth ?? 0
 	}
 
 	fileprivate mutating func insert(_ seq: UInt64) {
-		fatalError("unimplemented")
+		guard !contains(seq) else { return }
+		// `seq` is strictly between the ranges at `next - 1` and `next`, so neither sum
+		// overflows.
+		let next = taken.firstIndex { $0.lowerBound > seq } ?? taken.endIndex
+		let joinsPrevious = next > 0 && taken[next - 1].upperBound + 1 == seq
+		let joinsNext = next < taken.endIndex && seq + 1 == taken[next].lowerBound
+		let merged = (joinsPrevious ? next - 1 : next)..<(joinsNext ? next + 1 : next)
+		let lower = joinsPrevious ? taken[next - 1].lowerBound : seq
+		let upper = joinsNext ? taken[next].upperBound : seq
+		taken.replaceSubrange(merged, with: [lower...upper])
 	}
 }
 
@@ -113,7 +128,14 @@ struct StreamBook: Codable, Sendable {
 	///   show a frame that arrives on such a session is the application's to decide"; use nothing
 	///   else in it.
 	mutating func receive(_ seq: UInt64, from sender: SenderContext) -> Receipt? {
-		fatalError("unimplemented")
+		var view =
+			views[sender.member]
+			?? StreamView(lineage: sender.lineage, ordinal: 0, reopenedAtDepth: nil)
+		guard view.accepts(sender) else { return nil }
+		let isHighest = view.highest.map { seq > $0 } ?? true
+		view.insert(seq)
+		views[sender.member] = view
+		return Receipt(viewOrdinal: view.ordinal, isHighest: isHighest)
 	}
 
 	/// Records that this member accepted a discontinuous change of `member`'s identity key: closes
@@ -127,12 +149,17 @@ struct StreamBook: Codable, Sendable {
 	///     it was ever taken.
 	///   - newLineage: The lineage of the new descriptor. If it is the same, the sender may go on
 	///     with its numbering, and the new view starts wherever it is.
-	///   - depth: The new descriptor's depth.
+	///   - depth: The new descriptor's depth. Within the same lineage it must be greater than that
+	///     of any descriptor accepted before: a reader rejects "same lineage, equal or lower depth".
 	/// - Returns: The number of holes in the closed view, whose frames now count as lost.
 	mutating func restartStream(
 		of member: UInt64, from oldLineage: LineageID, to newLineage: LineageID,
 		atDepth depth: UInt64
 	) -> UInt64 {
-		fatalError("unimplemented")
+		let closed = views[member]
+		views[member] = StreamView(
+			lineage: newLineage, ordinal: closed.map { $0.ordinal + 1 } ?? 0,
+			reopenedAtDepth: newLineage == oldLineage ? depth : nil)
+		return closed?.holeCount ?? 0
 	}
 }
