@@ -129,7 +129,7 @@ extension Conversation {
 			case .predecessorGrant: true
 			}
 		guard welcomeBook.admit(welcome, isAdmitted: isAdmitted) else {
-			discardUnclaimed(after: route)
+			discardUnclaimed(afterWelcomeFrom: route)
 			return
 		}
 		welcomes.append(
@@ -145,7 +145,7 @@ extension Conversation {
 	///
 	/// Any session that isn't over keeps all of it: one may be a commit that waits for a key, and
 	/// without that the session would never open what comes after it.
-	mutating func discardUnclaimed(after route: DeliveryRoute) {
+	mutating func discardUnclaimed(afterWelcomeFrom route: DeliveryRoute) {
 		guard route.key == nil, !welcomes.contains(where: { $0.route.key == nil }),
 			sessions.allSatisfy(\.isOver)
 		else { return }

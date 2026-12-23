@@ -176,7 +176,7 @@ public enum DeliveryRoute: Codable, Hashable, Sendable {
 	/// policy" (spec section 7.3).
 	case predecessorGrant
 
-	/// The key of the mailbox, or `nil` if it isn't one that this member gave the peer here.
+	/// The key of the mailbox, or `nil` for a way that names none.
 	var key: MailboxKey? {
 		if case .mailbox(let key) = self { key } else { nil }
 	}
