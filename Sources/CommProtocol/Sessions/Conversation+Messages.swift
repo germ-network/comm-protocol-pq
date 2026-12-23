@@ -22,11 +22,9 @@ extension Conversation {
 			throw ConversationError.noSession
 		}
 		var (next, nextPool) = (self, pool)
-		guard let address = next.grants.takeAddress(for: peerIndex, now: now) else {
-			throw ConversationError.unreachable
-		}
-		if case .standingGrant = address, peerRelay == nil {
-			throw ConversationError.unreachable
+		let address = next.grants.takeAddress(for: peerIndex, now: now)
+		if peerRelay == nil {
+			guard case .grant = address else { throw ConversationError.unreachable }
 		}
 		let encoded = try StrictCBOR.encode(content)
 		let write = try Write(
@@ -87,58 +85,60 @@ extension Conversation {
 		_ body: Data, through route: DeliveryRoute, by scheme: some SessionScheme<Group>,
 		now: Date
 	) {
-		switch route {
-		case .mailbox(let key): receive(body, at: key, by: scheme, now: now)
-		case .didMailbox(let isAdmitted):
-			receive(
-				welcome: body, isAdmitted: isAdmitted, bypassingPolicy: false,
-				by: scheme, now: now)
-		case .predecessorGrant:
-			receive(
-				welcome: body, isAdmitted: true, bypassingPolicy: true, by: scheme,
-				now: now)
-		}
-	}
-
-	private mutating func receive(
-		_ body: Data, at key: MailboxKey, by scheme: some SessionScheme<Group>, now: Date
-	) {
 		discardExpired(now: now)
-		guard grants.ownMailboxKeys.contains(key),
-			takenBodies[Self.digest(of: body)] == nil,
+		let key: MailboxKey?
+		let isAdmitted: Bool
+		let bypassesPolicy: Bool
+		switch route {
+		case .mailbox(let mailbox):
+			guard grants.ownMailboxKeys.contains(mailbox) else { return }
+			key = mailbox
+			bypassesPolicy = grants.registeredStandingGrants.contains(mailbox)
+			isAdmitted = bypassesPolicy
+		case .didMailbox(let admits):
+			(key, isAdmitted, bypassesPolicy) = (nil, admits, false)
+		case .predecessorGrant:
+			(key, isAdmitted, bypassesPolicy) = (nil, true, true)
+		}
+		guard takenBodies[Self.digest(of: body)] == nil,
 			!heldBodies.contains(where: { $0.body == body })
 		else { return }
 		let arrived = HeldBody(body: body, key: key, receivedAt: now)
-		if take(arrived, now: now) {
+		let takesMessages = route != .didMailbox(isAdmitted: false)
+		if takesMessages, take(arrived, now: now) {
 			retryHeld(now: now)
 		} else if let welcome = scheme.inspect(body) {
-			let isStandingGrant = grants.registeredStandingGrants.contains(key)
 			hold(
-				welcome, isAdmitted: isStandingGrant,
-				bypassingPolicy: isStandingGrant, now: now)
-		} else {
+				welcome, isAdmitted: isAdmitted, bypassingPolicy: bypassesPolicy,
+				now: now)
+		} else if takesMessages, route != .predecessorGrant {
 			heldBodies.append(arrived)
 		}
-	}
-
-	private mutating func receive(
-		welcome: Data, isAdmitted: Bool, bypassingPolicy: Bool,
-		by scheme: some SessionScheme<Group>, now: Date
-	) {
-		discardExpired(now: now)
-		guard let welcome = scheme.inspect(welcome) else { return }
-		hold(welcome, isAdmitted: isAdmitted, bypassingPolicy: bypassingPolicy, now: now)
 	}
 
 	private mutating func hold(
 		_ welcome: InspectedWelcome, isAdmitted: Bool, bypassingPolicy: Bool, now: Date
 	) {
 		guard !welcomes.contains(where: { $0.id == welcome.groupID }),
-			welcomeBook.admit(welcome, isAdmitted: isAdmitted)
+			!welcomeBook.decided.contains(welcome.groupID)
 		else { return }
+		guard welcomeBook.admit(welcome, isAdmitted: isAdmitted) else {
+			discardUnclaimed()
+			return
+		}
 		welcomes.append(
 			PendingWelcome(
 				welcome: welcome, bypassesPolicy: bypassingPolicy, receivedAt: now))
+	}
+
+	/// Discards what the DID mailbox brought and is held, if no Welcome and no session is left
+	/// that could open it. Call it whenever a Welcome was disposed of.
+	///
+	/// Any session that isn't over keeps all of it: one may be a commit that waits for a key, and
+	/// without that the session would never open what comes after it.
+	mutating func discardUnclaimed() {
+		guard welcomes.isEmpty, sessions.allSatisfy(\.isOver) else { return }
+		heldBodies.removeAll { $0.key == nil }
 	}
 
 	private static func digest(of body: Data) -> Data {
@@ -297,9 +297,11 @@ extension Conversation {
 	///
 	/// - Complexity: O(*n*) in the number of sessions and of messages held.
 	public var stalledSince: Date? {
-		let lastFormedAt =
-			sessions.filter { !$0.isOver }.map(\.formedAt).max() ?? .distantPast
-		return heldBodies.map(\.receivedAt).filter { $0 >= lastFormedAt }.min()
+		let lastFormedAt = sessions.filter { !$0.isOver }.map(\.formedAt).max()
+		let stalled = heldBodies.filter { held in
+			lastFormedAt.map { held.receivedAt >= $0 } ?? (held.key != nil)
+		}
+		return stalled.map(\.receivedAt).min()
 	}
 
 	/// Discards what nothing can still need: whatever was held for an absence horizon, the sessions

@@ -354,6 +354,15 @@ extension Delivery {
 		if case .message(let body, _) = self { body } else { nil }
 	}
 
+	/// The body of a Welcome.
+	var welcomeBody: Data? {
+		if case .welcome(let welcome, _) = self {
+			welcome.deliverableBody(at: midnight)
+		} else {
+			nil
+		}
+	}
+
 	/// The frame of a message.
 	var frame: CohortEnvelope? {
 		get throws {

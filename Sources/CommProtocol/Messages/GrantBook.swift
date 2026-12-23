@@ -263,6 +263,8 @@ public struct GrantBook: Codable, Sendable {
 	mutating func restartStream(of member: UInt64) {
 		guard members[member] != nil else { return }
 		members[member]?.issued = []
+		members[member]?.held = []
+		members[member]?.heldStandingGrant = nil
 		members[member]?.heldStandingGrantSeq = 0
 		members[member]?.hasJoined = false
 		members[member]?.hasConfirmed = false
