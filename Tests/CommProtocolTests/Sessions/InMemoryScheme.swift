@@ -163,6 +163,22 @@ struct InMemoryGroup: SessionGroup {
 		return try protect(frame, committing: own)
 	}
 
+	/// Returns `body`, the last that this member protected, with a commit added that moves this
+	/// member's leaf to `key`.
+	mutating func addCommit(to body: Data, movingTo key: Data, with credential: Data) throws
+		-> Data
+	{
+		let body = try JSONDecoder().decode(Body.self, from: body)
+		own = InMemoryScheme.Leaf(
+			credentialType: own.credentialType, credential: credential, key: key)
+		ownEpoch += 1
+		return try JSONEncoder().encode(
+			Body(
+				groupID: body.groupID, isFromInitiator: body.isFromInitiator,
+				number: body.number, epoch: body.epoch, frame: body.frame,
+				committedLeaf: own))
+	}
+
 	/// Returns the frame that `body` carries, which anyone can read.
 	static func frame(in body: Data) throws -> Data? {
 		try JSONDecoder().decode(Body.self, from: body).frame

@@ -45,6 +45,7 @@ extension Conversation {
 		}
 		peerRelay = keyPackage?.relay ?? peerRelay
 		keepKeyPackages(of: records, by: scheme)
+		retryHeld(knowing: records.descriptors, now: now)
 		return (reading, keyPackage)
 	}
 
@@ -141,6 +142,7 @@ extension Conversation {
 				introducedStandingGrant: introduction.standingGrant, from: peerIndex
 			)
 			add(session, now: now)
+			retryHeld(knowing: records.descriptors, now: now)
 			return true
 		}
 	}
@@ -179,5 +181,17 @@ extension Conversation {
 		as own: IdentityDescriptor, standingGrant: MailboxKey, now: Date
 	) {
 		fatalError("unimplemented")
+	}
+}
+
+extension PeerRecords {
+	/// Every descriptor in the key records, whatever became of the record.
+	///
+	/// A leaf credential names its descriptor by a hash, so it doesn't matter who supplies it.
+	fileprivate var descriptors: [IdentityDescriptor] {
+		keys.map(\.record).flatMap { [$0.identityDescriptor] + $0.succession.map(\.from) }
+			.compactMap {
+				try? StrictCBOR.decodeCanonical(IdentityDescriptor.self, from: $0)
+			}
 	}
 }
