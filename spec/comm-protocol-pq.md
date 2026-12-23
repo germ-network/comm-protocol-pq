@@ -635,13 +635,18 @@ migration is a succession: the new suite's descriptor is in the same lineage as 
 suite's, at the next depth, and the new suite's key record carries the hop from the old
 suite's descriptor, as the first post-quantum descriptor carries the hop from suite 0
 (Section 7.2). During the migration both suites' records are published, and every write
-carries both. In each write, for each record type, the newer suite's `counter` MUST be the
-higher of the two, so that a reader moving to the new suite never sees the counter fall or
-repeat. The new suite's key record keeps that hop until the migration ends. A reader's
-current
-identity key for the DID is the one in the newest suite it supports; for a reader that moves
-to the new suite, the change is continuous through the hop. When the migration ends, the
-old-suite records are deleted and the succeeded key stops signing.
+carries both suites' records of each type it writes. In each write, for each record type,
+the newer suite's `counter` MUST be the higher of the two, so that a reader moving to the
+new suite never sees the counter fall or repeat. The new suite's key record keeps that hop
+until the migration ends. A reader's current identity key for the DID is the one in the
+newest suite it supports; for a reader that moves to the new suite, the change is continuous
+through the hop. When the migration ends, the old-suite records are deleted and the
+succeeded key stops signing.
+
+[Open: how the older suite's identity key is replaced while a migration lasts, since a reader
+pinned to the newer one finds no hop from it; and whether, after a discontinuous change during
+one, a reopened view (Section 9.2) also takes frames from sessions formed with the older
+suite's descriptor.]
 
 ### 6.2. Reading the Directory
 
