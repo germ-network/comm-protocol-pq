@@ -1,6 +1,5 @@
 import AtprotoTypes
 import AtprotoTypesVerify
-import CommProtocol
 import Foundation
 import GermConvenience
 
@@ -11,6 +10,7 @@ enum ApplyWrites: Atproto.XRPC.Procedure {
 	}
 	typealias Parameters = Atproto.XRPC.EmptyParameters
 	static var outputEncoding: HTTPContentType { .json }
+	// An error that comes without a `message` ends as `ParseError.undecodable` instead.
 	static var badRequestErrors: Set<String> { defaultErrors.union(["InvalidSwap"]) }
 
 	struct Input: Atproto.XRPC.ProcedureInput {
@@ -44,7 +44,7 @@ enum ApplyWrites: Atproto.XRPC.Procedure {
 		}
 	}
 
-	struct Output: Decodable, Sendable {}
+	typealias Output = Atproto.XRPC.EmptyOutput
 }
 
 /// `com.atproto.sync.getLatestCommit`.
@@ -101,10 +101,49 @@ struct LexiconJSON: Codable, Sendable {
 	}
 
 	init(from decoder: any Decoder) throws {
-		fatalError("unimplemented")
+		if let bytes = try? Atproto.Primitive.Bytes(from: decoder) {
+			value = .bytes(bytes.bytes)
+			return
+		}
+		let container = try decoder.singleValueContainer()
+		if container.decodeNil() {
+			value = .null
+		} else if let bool = try? container.decode(Bool.self) {
+			value = .bool(bool)
+		} else if let integer = try? container.decode(Int64.self) {
+			value = .integer(integer)
+		} else if let float = try? container.decode(Double.self) {
+			value = .float(float)
+		} else if let string = try? container.decode(String.self) {
+			value = .string(string)
+		} else if let array = try? container.decode([Self].self) {
+			value = .array(array.map(\.value))
+		} else {
+			value = .map(
+				try container.decode([String: Self].self)
+					.map { (key: $0.key, value: $0.value.value) })
+		}
 	}
 
 	func encode(to encoder: any Encoder) throws {
-		fatalError("unimplemented")
+		var container = encoder.singleValueContainer()
+		switch value {
+		case .null: try container.encodeNil()
+		case .bool(let bool): try container.encode(bool)
+		case .integer(let integer): try container.encode(integer)
+		case .float(let float): try container.encode(float)
+		case .bytes(let bytes):
+			try container.encode(Atproto.Primitive.Bytes(bytes: bytes))
+		case .string(let string): try container.encode(string)
+		case .array(let array): try container.encode(array.map(Self.init))
+		case .map(let entries):
+			try container.encode(
+				Dictionary(
+					uniqueKeysWithValues: entries.map {
+						($0.key, Self($0.value))
+					}))
+		case .link(let link):
+			try container.encode(Atproto.Primitive.Link(link: link.atprotoCID))
+		}
 	}
 }

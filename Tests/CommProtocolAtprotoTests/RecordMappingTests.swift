@@ -1,5 +1,6 @@
 import AtprotoTypes
 import AtprotoTypesVerify
+import AtprotoTypesVerifyMocks
 import CommProtocol
 import Foundation
 import Testing
@@ -7,14 +8,120 @@ import Testing
 @testable import CommProtocolAtproto
 
 struct RecordMappingTests {
+	private let currentKey = CurrentKeyRecord(
+		identityDescriptor: Data([1, 2, 3]),
+		succession: [
+			.init(from: Data([4]), proof: Data([5, 6])),
+			.init(from: Data(), proof: Data([7])),
+		],
+		did: DID("did:web:Key.example")!, counter: 9_007_199_254_740_991,
+		signatures: [1: Data([8, 9, 10, 11])])
+	private let keyPackage = KeyPackageRecord(
+		keyPackage: Data([12]), objects: [Data([13, 14]), Data()], relay: "relay.example",
+		counter: 0, signatures: [1: Data([0xff, 0xfe, 0xfd])])
+
+	/// The definitions in the lexicon of `collection`.
+	private func definitions(_ collection: String) throws -> [String: Any] {
+		let name = try #require(collection.split(separator: ".").last)
+		let file = URL(filePath: #filePath).deletingLastPathComponent()
+			.appending(
+				path: "../../lexicons/lexicon/placeholder/messaging/\(name).json"
+			)
+			.standardized
+		let lexicon = try JSONSerialization.jsonObject(with: Data(contentsOf: file))
+		let object = try #require(lexicon as? [String: Any])
+		#expect(object["id"] as? String == collection)
+		return try #require(object["defs"] as? [String: Any])
+	}
+
+	/// Expects `value` to have the fields that `object`, a lexicon's `object` type, requires, each
+	/// of its type, and no others but those of `added`.
+	private func expect(
+		_ value: DAGCBORValue, toFit object: Any?, in definitions: [String: Any],
+		added: Set<String> = []
+	) throws {
+		let object = try #require(object as? [String: Any])
+		let properties = try #require(object["properties"] as? [String: [String: Any]])
+		guard case .map(let fields) = value else {
+			Issue.record("not an object")
+			return
+		}
+		#expect(fields.map(\.key).count == Set(fields.map(\.key)).count)
+		#expect(
+			Set(fields.map(\.key))
+				== Set(try #require(object["required"] as? [String])).union(added))
+		for (key, field) in fields where !added.contains(key) {
+			let property = try #require(properties[key])
+			try expect(field, toBe: property, in: definitions)
+			for element in field.arrayValue ?? [] {
+				try expect(
+					element,
+					toBe: try #require(property["items"] as? [String: Any]),
+					in: definitions)
+			}
+		}
+	}
+
+	private func expect(
+		_ value: DAGCBORValue, toBe type: [String: Any], in definitions: [String: Any]
+	) throws {
+		switch type["type"] as? String {
+		case "bytes": #expect(value.bytesValue != nil)
+		case "string": #expect(value.stringValue != nil)
+		case "integer": #expect(value.integerValue != nil)
+		case "array": #expect(value.arrayValue != nil)
+		case "ref":
+			let name = try #require(type["ref"] as? String).dropFirst()
+			try expect(value, toFit: definitions[String(name)], in: definitions)
+		default: Issue.record("unexpected type \(type)")
+		}
+	}
 	@Test("A written record has the type and exactly the fields that its lexicon requires")
 	func writesLexiconFields() throws {
-		Issue.record("unimplemented")
+		for (collection, record) in [
+			("lexicon.placeholder.messaging.currentKey", currentKey.dataModel),
+			("lexicon.placeholder.messaging.keyPackage", keyPackage.dataModel),
+		] {
+			#expect(record["$type"] == .string(collection))
+			let definitions = try definitions(collection)
+			let main = try #require(definitions["main"] as? [String: Any])
+			try expect(record, toFit: main["record"], in: definitions, added: ["$type"])
+		}
 	}
 
 	@Test("A record that is written and read, as DAG-CBOR or as JSON, is the same")
 	func roundTrips() throws {
-		Issue.record("unimplemented")
+		func check<Record: Equatable>(
+			_ record: Record, _ value: DAGCBORValue, _ read: (DAGCBORValue) -> Record?
+		) throws {
+			#expect(
+				try read(DAGCBORDecoder.decode(DAGCBOREncoder.encode(value)))
+					== record)
+			let json = try JSONEncoder().encode(LexiconJSON(value))
+			let decoded = try JSONDecoder.atproto.decode(LexiconJSON.self, from: json)
+			#expect(read(decoded.value) == record)
+		}
+		try check(currentKey, currentKey.dataModel, CurrentKeyRecord.init(dataModel:))
+		try check(keyPackage, keyPackage.dataModel, KeyPackageRecord.init(dataModel:))
+
+		let json = """
+			{"array":[null,true,0,-1,1.5,"1","",[],{}],"bytes":{"$bytes":"AQIDBA"},
+			"link":{"$link":"\(try RepoFixture.block(.null).cid.rawValue)"},
+			"notBytes":{"$bytes":1}}
+			"""
+		let value = try JSONDecoder.atproto.decode(LexiconJSON.self, from: Data(json.utf8))
+			.value
+		#expect(
+			value["array"]
+				== .array([
+					.null, .bool(true), .integer(0), .integer(-1), .float(1.5),
+					.string("1"), .string(""), .array([]), .map([]),
+				]))
+		#expect(value["bytes"] == .bytes(Data([1, 2, 3, 4])))
+		let encoded = try JSONEncoder().encode(LexiconJSON(value))
+		#expect(
+			try sortedJSON(JSONSerialization.jsonObject(with: encoded))
+				== sortedJSON(JSONSerialization.jsonObject(with: Data(json.utf8))))
 	}
 
 	@Test(
