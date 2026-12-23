@@ -653,6 +653,8 @@ gives them, are at most a reason to ask another monitor.
 - the current IdentityDescriptor, which includes its lineage id, depth and authority;
 - the highest key-record `counter`, KeyPackage-record `counter`, depth and format version
   (Section 6.1.1) seen in that lineage;
+- the CIDs of the key record and the KeyPackage record that carried those counters, which
+  decide whether a record is byte-identical to the pinned one;
 - the highest protocol suite seen for the DID;
 - the lineages seen superseded;
 - whether it has ever seen a post-quantum key record for the DID (Section 7.4).
