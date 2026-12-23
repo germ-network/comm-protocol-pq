@@ -63,15 +63,42 @@ struct SentStream<Slot: Codable & Sendable>: Codable, Sendable {
 	///   - slot: The slot its content writes.
 	///   - seats: The lineage of each member's seat in the session that will carry it, by index.
 	///   - received: What this member has received.
-	/// - Returns: The frame's `seq` and `acks`.
+	/// - Returns: The frame's `seq` and `acks`. Send the entries as they are: when a
+	///   member confirms the frame, the entry about its stream counts as confirmed too.
 	mutating func takeNextFrame(
 		writing slot: Slot, toSeats seats: [UInt64: LineageID],
 		acknowledging received: StreamBook
 	) -> (seq: UInt64, acks: [UInt64: Ack]) {
-		fatalError("unimplemented")
+		lastSeq += 1
+		let others = seats.filter { $0.key != ownIndex }
+		var acks: [UInt64: Ack] = [:]
+		for (member, seatLineage) in others {
+			// An entry describes the stream of the lineage "that member holds in the session
+			// carrying the frame".
+			guard let view = received.view(of: member), view.lineage == seatLineage,
+				let ack = Ack(view: view)
+			else { continue }
+			if sentAcks[member]?.ack != ack {
+				sentAcks[member] = SentAck(ack: ack, firstSeq: lastSeq)
+			}
+			if sentAcks[member]?.isConfirmed == false {
+				acks[member] = ack
+			}
+		}
+		if !others.isEmpty {
+			unsettled.append(
+				Frame(
+					seq: lastSeq, slot: slot,
+					recipients: others.mapValues { Recipient(lineage: $0) }))
+		}
+		return (lastSeq, acks)
 	}
 
-	/// Applies the `acks` of a frame that `StreamBook.receive` took from `sender`.
+	/// Applies the `acks` of a frame from `sender`.
+	///
+	/// Pass only those of a frame that `StreamBook.receive` took into the current view. After a
+	/// discontinuous change within one lineage, an entry from an old session would otherwise
+	/// settle frames sent to the new identity key.
 	///
 	/// Only the entry for this member is read. Pass each confirmed number to
 	/// `GrantBook.recordConfirmation(ofFrame:by:)`.
@@ -82,7 +109,35 @@ struct SentStream<Slot: Codable & Sendable>: Codable, Sendable {
 	mutating func apply(
 		_ acks: [UInt64: Ack], from sender: SenderContext, ownLineage: LineageID
 	) -> Outcome {
-		fatalError("unimplemented")
+		var outcome = Outcome()
+		guard ownLineage == lineage, let ack = acks[ownIndex] else { return outcome }
+		let member = sender.member
+		let start = firstUnsettledIndex(from: ack.window.lowerBound)
+		let range = unsettled[start...].prefix { $0.seq <= ack.high }.indices
+		var remaining: [Frame] = []
+		for var frame in unsettled[range] {
+			if let recipient = frame.recipients[member],
+				recipient.lineage == sender.lineage
+			{
+				if !ack.marksMissing(frame.seq) {
+					frame.recipients[member] = nil
+					outcome.confirmed[frame.seq] = frame.slot
+				} else if !recipient.isLost {
+					frame.recipients[member]?.isLost = true
+					outcome.lost[frame.seq] = frame.slot
+				}
+			}
+			if !frame.recipients.isEmpty {
+				remaining.append(frame)
+			}
+		}
+		unsettled.replaceSubrange(range, with: remaining)
+		if let sent = sentAcks[member],
+			outcome.confirmed.keys.contains(where: { $0 >= sent.firstSeq })
+		{
+			sentAcks[member]?.isConfirmed = true
+		}
+		return outcome
 	}
 
 	/// Records that this member accepted a discontinuous change of `member`'s identity key: no
@@ -91,6 +146,26 @@ struct SentStream<Slot: Codable & Sendable>: Codable, Sendable {
 	/// Call it together with `StreamBook.restartStream`, before sending to the new identity key or
 	/// applying anything it sent.
 	mutating func closeFrames(to member: UInt64) {
-		fatalError("unimplemented")
+		for index in unsettled.indices {
+			unsettled[index].recipients[member] = nil
+		}
+		unsettled.removeAll { $0.recipients.isEmpty }
+		sentAcks[member] = nil
+	}
+
+	/// The index in `unsettled` of the first frame numbered `seq` or above.
+	///
+	/// A binary search, since a member that never acknowledges keeps every frame there.
+	private func firstUnsettledIndex(from seq: UInt64) -> Int {
+		var range = unsettled.indices
+		while !range.isEmpty {
+			let middle = range.lowerBound + range.count / 2
+			if unsettled[middle].seq < seq {
+				range = (middle + 1)..<range.upperBound
+			} else {
+				range = range.lowerBound..<middle
+			}
+		}
+		return range.lowerBound
 	}
 }
