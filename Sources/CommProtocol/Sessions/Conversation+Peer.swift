@@ -115,13 +115,20 @@ extension Conversation {
 	/// - Parameters:
 	///   - records: The peer's records, read for this call. They are used as in `refresh`.
 	///   - own: This member's current KeyPackage, read through its own key monitors.
+	///   - content: A first message, which the Welcome brings, or `nil` for none. It is sent as by
+	///     `send`.
+	///   - thread: The thread to send `content` in, or `nil` for the default one.
 	///   - pool: Gives the peer grants. Store it no later than the conversation.
-	/// - Throws: `ConversationError`, or an error of the scheme. Then nothing that the records said is
-	///   kept either, not even a change of the peer's identity key, so call `refresh` with them.
+	/// - Returns: What names the first message, or `nil` if there is none.
+	/// - Throws: `ConversationError`, an error of the scheme, or one that says why a receiver would
+	///   ignore `content`. Then nothing that the records said is kept either, not even a change of the
+	///   peer's identity key, so call `refresh` with them.
+	@discardableResult
 	public mutating func startSession(
 		with records: PeerRecords, from own: CurrentKeyPackage,
+		sending content: Content? = nil, in thread: ThreadID? = nil,
 		drawingOn pool: inout GrantPool, by scheme: some SessionScheme<Group>, now: Date
-	) throws {
+	) throws -> MessageRef? {
 		var (next, nextPool) = (self, pool)
 		guard let keyPackage = next.read(records, by: scheme, now: now).keyPackage,
 			own.descriptor.lineageID == sent.lineage
@@ -138,10 +145,25 @@ extension Conversation {
 		next.deliveries.append(
 			.welcome(welcome, through: next.grants.heldStandingGrant(from: peerIndex)))
 		(self, pool) = (next, nextPool)
+		return nil
+	}
+
+	/// Returns the first message that a pending Welcome brings, to show with the request before the
+	/// user accepts, or `nil` if it brings none.
+	///
+	/// It is also `nil` if `accept` would not accept the Welcome with the same arguments: until then
+	/// nothing tells that the peer wrote it. And it is `nil` if the records are the first news of a
+	/// discontinuous change of the peer's identity key. This changes nothing, so first call `refresh`
+	/// with the records, and show `keyChangeNotice` if it is set.
+	public func firstMessage(
+		of welcome: PendingWelcome, isAdmitted: Bool, with records: PeerRecords,
+		as own: [IdentityDescriptor], by scheme: some SessionScheme<Group>, now: Date
+	) -> Write? {
+		nil
 	}
 
 	/// Accepts a pending Welcome if everything it depends on holds now. Its session becomes the
-	/// active one.
+	/// active one, and the messages that came with the Welcome or before this call go to `messages`.
 	///
 	/// - Parameters:
 	///   - welcome: One of `welcomes`. Another is not accepted.
@@ -200,6 +222,10 @@ extension Conversation {
 	}
 
 	/// Disposes of a pending Welcome that the user doesn't want.
+	///
+	/// What the DID mailbox brought and is held goes too, unless another Welcome waits or this member
+	/// is in a session that isn't over: which of them a message belongs to can't be told. What comes
+	/// for this Welcome later is held, and shows nothing.
 	public mutating func decline(_ welcome: PendingWelcome) {
 		guard let index = welcomes.firstIndex(where: { $0.id == welcome.id }) else {
 			return

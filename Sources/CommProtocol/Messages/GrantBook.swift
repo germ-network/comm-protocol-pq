@@ -236,7 +236,7 @@ public struct GrantBook: Codable, Sendable {
 	/// Returns where to deliver a message to `member`, using up the grant it returns.
 	///
 	/// The soonest-expiring grant comes first, then the standing grant. Returns `nil` if there
-	/// is neither.
+	/// is neither. Only then use the DID mailbox, where the relay learns who sends.
 	mutating func takeAddress(for member: UInt64, now: Date) -> DeliveryAddress? {
 		guard var held = members[member]?.held else { return nil }
 		held.removeAll { !$0.isUsable(at: now) }
@@ -258,8 +258,8 @@ public struct GrantBook: Codable, Sendable {
 	/// which closes the old stream.
 	///
 	/// A member that lost its state holds nothing it was given, so it is given a supply and the
-	/// standing grant again. What is held from it stays until its new stream or Introduction
-	/// replaces it. Pass in nothing further from the old stream.
+	/// standing grant again. It doesn't know the mailboxes it gave either, so nothing stays held from
+	/// it. Pass in nothing further from the old stream.
 	mutating func restartStream(of member: UInt64) {
 		guard members[member] != nil else { return }
 		members[member]?.issued = []

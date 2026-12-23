@@ -94,30 +94,24 @@ struct RelayTests {
 	/// Bob's relay "b", where he admits Alice.
 	private func didRelay() -> some Relay {
 		InMemoryRelay(
-			now: midnight, admitted: [bobDID: [aliceDID]],
-			isWelcome: { $0 == Data("welcome".utf8) })
+			now: midnight, admitted: [bobDID: [aliceDID]])
 	}
 
 	private func signed(_ body: String, by sender: DID) throws -> Data {
 		try JSONEncoder().encode(
-			InMemoryRelay.SignedWelcome(sender: sender, body: Data(body.utf8)))
+			InMemoryRelay.SignedBody(sender: sender, body: Data(body.utf8)))
 	}
 
-	@Test("A DID mailbox refuses anything but a Welcome")
-	func didMailboxRefusesNonWelcome() async throws {
+	@Test("A DID mailbox takes a message as it takes a Welcome")
+	func didMailboxTakesAnyBody() async throws {
 		let relay = didRelay()
-		await #expect(throws: InMemoryRelay.Refusal.notAWelcome) {
-			try await relay.deliver(
-				signedWelcome: signed("message", by: aliceDID),
-				toDIDMailboxOf: bobDID, at: "b")
+		let bodies = try ["welcome", "message"].map { try signed($0, by: aliceDID) }
+		for body in bodies {
+			try await relay.deliver(signedBody: body, toDIDMailboxOf: bobDID, at: "b")
 		}
-		#expect(try await relay.fetch(from: "b") == [])
-
-		let welcome = try signed("welcome", by: aliceDID)
-		try await relay.deliver(signedWelcome: welcome, toDIDMailboxOf: bobDID, at: "b")
 		let entries = try await relay.fetch(from: "b")
-		#expect(entries.map(\.mailbox) == [.did(aliceDID)])
-		#expect(entries.map(\.body) == [welcome])
+		#expect(entries.map(\.mailbox) == [.did(aliceDID), .did(aliceDID)])
+		#expect(entries.map(\.body) == bodies)
 	}
 
 	@Test("A DID mailbox refuses a sender the recipient does not admit")
@@ -125,7 +119,7 @@ struct RelayTests {
 		let relay = didRelay()
 		await #expect(throws: InMemoryRelay.Refusal.notAdmitted) {
 			try await relay.deliver(
-				signedWelcome: signed("welcome", by: DID("did:plc:mallory")!),
+				signedBody: signed("welcome", by: DID("did:plc:mallory")!),
 				toDIDMailboxOf: bobDID,
 				at: "b")
 		}
@@ -136,7 +130,7 @@ struct RelayTests {
 		"Two members reach each other through grants, then standing grants, across a relay change"
 	)
 	func membersStayReachableAcrossRelayChange() async throws {
-		let relay = InMemoryRelay(now: midnight, isWelcome: { _ in false })
+		let relay = InMemoryRelay(now: midnight)
 		var alice = try await Member(
 			index: 0, host: "a",
 			standingGrants: [MailboxKey(number: 201), MailboxKey(number: 202)],
@@ -217,7 +211,7 @@ struct RelayTests {
 		"An entry is kept past its grant's expiry until acknowledged or the absence horizon passes"
 	)
 	func entriesOutliveGrantExpiry() async throws {
-		let relay = InMemoryRelay(now: midnight, isWelcome: { _ in false })
+		let relay = InMemoryRelay(now: midnight)
 		let grants = try await relay.mintGrants(
 			2, expiry: Grant.expiry(mintedAt: midnight), at: "a")
 		let elsewhere = Grant(key: grants[0].key, host: "b", expiry: grants[0].expiry)

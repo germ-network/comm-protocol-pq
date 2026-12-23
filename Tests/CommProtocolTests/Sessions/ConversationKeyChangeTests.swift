@@ -202,6 +202,13 @@ struct ConversationKeyChangeTests {
 	}
 
 	@Test(
+		"After a discontinuous change the Welcome and messages take the DID mailbox, though grants and a standing grant were held"
+	)
+	func leavesOldMailboxes() throws {
+		Issue.record("unimplemented")
+	}
+
+	@Test(
 		"The new session brings the peer grants and the standing grant again, and takes the peer's new ones"
 	)
 	func startsOverWithNewKey() throws {
@@ -379,7 +386,8 @@ struct ConversationKeyChangeTests {
 
 		// A session that is over is no way out for what comes later.
 		alice.chat.receive(
-			Data("later".utf8), at: alice.chat.grants.standingGrant, by: alice.scheme(),
+			Data("later".utf8), through: .mailbox(alice.chat.grants.standingGrant),
+			by: alice.scheme(),
 			now: midnight - 1)
 		#expect(alice.chat.stalledSince == midnight - 1)
 

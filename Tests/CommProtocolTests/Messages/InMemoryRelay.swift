@@ -3,18 +3,18 @@ import Foundation
 
 /// The relays of one test, held to what the protocol requires of a relay.
 ///
-/// Delivery to a grant ends at its expiry, a DID mailbox admits only Welcomes from admitted
-/// senders, and entries last until acknowledged or for the absence horizon. The signed payload
+/// Delivery to a grant ends at its expiry, a DID mailbox admits only admitted senders,
+/// and entries last until acknowledged or for the absence horizon. The signed payload
 /// of a DID-mailbox delivery stands in for the relay specification's. Each host has one user, so
 /// it is not checked against a DID mailbox's recipient.
 actor InMemoryRelay: Relay {
-	struct SignedWelcome: Codable {
+	struct SignedBody: Codable {
 		let sender: DID
 		let body: Data
 	}
 
 	enum Refusal: Error {
-		case unknownMailbox, expired, notAdmitted, notAWelcome
+		case unknownMailbox, expired, notAdmitted
 	}
 
 	private struct Host {
@@ -29,15 +29,10 @@ actor InMemoryRelay: Relay {
 	private var counter: UInt64 = 0
 	/// Senders each recipient admits.
 	private let admitted: [DID: Set<DID>]
-	private let isWelcome: @Sendable (Data) -> Bool
 
-	init(
-		now: Date, admitted: [DID: Set<DID>] = [:],
-		isWelcome: @escaping @Sendable (Data) -> Bool
-	) {
+	init(now: Date, admitted: [DID: Set<DID>] = [:]) {
 		self.now = now
 		self.admitted = admitted
-		self.isWelcome = isWelcome
 	}
 
 	func advance(by interval: TimeInterval) {
@@ -99,13 +94,12 @@ actor InMemoryRelay: Relay {
 	}
 
 	func deliver(
-		signedWelcome: Data, toDIDMailboxOf recipient: DID, at host: String
+		signedBody: Data, toDIDMailboxOf recipient: DID, at host: String
 	) throws {
-		let welcome = try JSONDecoder().decode(SignedWelcome.self, from: signedWelcome)
-		guard admitted[recipient]?.contains(welcome.sender) == true else {
+		let delivery = try JSONDecoder().decode(SignedBody.self, from: signedBody)
+		guard admitted[recipient]?.contains(delivery.sender) == true else {
 			throw Refusal.notAdmitted
 		}
-		guard isWelcome(welcome.body) else { throw Refusal.notAWelcome }
-		accept(signedWelcome, for: .did(welcome.sender), at: host)
+		accept(signedBody, for: .did(delivery.sender), at: host)
 	}
 }

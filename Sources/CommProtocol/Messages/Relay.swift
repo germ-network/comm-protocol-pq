@@ -43,15 +43,15 @@ public protocol Relay: Sendable {
 		_ body: Data, toStandingGrant key: MailboxKey, at host: String
 	) async throws
 
-	/// Delivers a Welcome to the mailbox `recipient` keeps for the sender's DID. Nothing else
-	/// may be delivered there.
+	/// Delivers a session message or a Welcome to the mailbox `recipient` keeps for the sender's
+	/// DID.
 	///
 	/// - Parameters:
-	///   - signedWelcome: the relay specification's payload, signed under the sender's current
+	///   - signedBody: the relay specification's payload, signed under the sender's current
 	///     identity key.
 	///   - host: the relay the recipient's KeyPackage record names.
 	func deliver(
-		signedWelcome: Data, toDIDMailboxOf recipient: DID, at host: String
+		signedBody: Data, toDIDMailboxOf recipient: DID, at host: String
 	) async throws
 }
 
