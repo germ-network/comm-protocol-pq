@@ -353,10 +353,11 @@ lineage id and per-key data by IdentityDescriptorRef.
 An IdentityDescriptor is **well formed** when it decodes under this schema; its suite is
 one the reader supports; `alg` and `claim_tag` are in that suite's sets; `pk` has the
 length its algorithm fixes (1,952 bytes for ML-DSA-65 [FIPS204], 32 bytes for Ed25519);
-and either `lineage` is null and `depth` is 0, or `lineage` is non-null and `depth` is at
-least 1. A suite-0 IdentityDescriptor is well formed only if it has the form Section 7.1
-derives: `alg` `0x0807`, a 32-byte `pk`, the atproto claim, null `lineage`, depth 0 and
-null `authority`. Checking this needs no declaration record.
+the atproto claim's `subject` and a non-null `authority` are non-empty UTF-8, with no other
+syntax checked; and either `lineage` is null and `depth` is 0, or `lineage` is non-null and
+`depth` is at least 1. A suite-0 IdentityDescriptor is well formed only if it has the form
+Section 7.1 derives: `alg` `0x0807`, a 32-byte `pk`, the atproto claim, null `lineage`,
+depth 0 and null `authority`. Checking this needs no declaration record.
 
 To **resolve** an IdentityDescriptorRef `r`, a reader obtains a candidate
 IdentityDescriptor `I` (carried with `r`, cached, or fetched), checks that it is well
