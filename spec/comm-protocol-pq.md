@@ -781,10 +781,13 @@ with the Welcome. It checks the record as it would a current one, except that:
 - it never moves the pin, and it serves only to check the Welcome that names it. A reader
   MUST NOT found a session from it or use its `relay`.
 
-The record's signature is still checked under the DID's current descriptor for that suite. A
-KeyPackage signed under an earlier one fails, so a Welcome does not outlive a change of the
-initiator's identity key. While a reader holds a hop for an endorsement (Section 5.3), it
-holds the Welcome too.
+The record is still checked under the DID's current descriptor for that suite, so a Welcome
+does not outlive a change of the initiator's identity key. If the KeyPackage names another
+descriptor, the recipient refuses the Welcome if the pin has that one as an earlier key
+(above). If it doesn't, that descriptor may be one that the recipient has yet to read: it
+holds the Welcome (Section 14.11), and accepts it only if the key record comes to name that
+descriptor. While a reader holds a hop for an endorsement (Section 5.3), it holds the
+Welcome too.
 
 If no monitor has the record, the KeyPackage is an unresolvable reference (Section 14.11):
 the recipient holds the Welcome and MUST NOT accept it.
@@ -2105,10 +2108,10 @@ they do not stop the device; a DID mailbox does, unless the device can sign unde
 user's current identity key (Section 10.3).
 
 If the user made a succession on removal, the KeyPackage names an earlier descriptor, and a
-recipient that has read the new key record refuses the Welcome (Section 6.2). If the user
-replaced only the KeyPackage, the device can go on founding 1:1 sessions as the user until
-monitors stop serving the old one. The window does not bound bundles: a device that still
-holds the user's current identity key can found one with nothing else (Section 8.2).
+recipient that has read the new key record does not accept the Welcome (Section 6.2). If the
+user replaced only the KeyPackage, the device can go on founding 1:1 sessions as the user
+until monitors stop serving the old one. The window does not bound bundles: a device that
+still holds the user's current identity key can found one with nothing else (Section 8.2).
 
 Such a session does not end by itself, and the user does not see it. It joins the pool of
 the user's cohort with that recipient (Section 8.5): accepting it makes it the recipient's
