@@ -1290,6 +1290,11 @@ Introduction = {
 - A recipient reads the introduction while inspecting the Welcome, before any change of
   state, and disposes of the Welcome if the introduction does not parse.
 
+An introduction is as strongly the initiator's as any message of the first epoch (Section
+14.10), and no more. The initiator signs the GroupInfo in the Welcome, but not the
+introduction beside it, so whoever holds the private keys of the recipient's KeyPackage can
+have replaced the introduction.
+
 An introduction carries no descriptors or succession hops. To keep the Welcome small, a
 recipient resolves each seat's IdentityDescriptorRef (Section 5.1) from that DID's key
 record in the key directory (Section 6.2).
