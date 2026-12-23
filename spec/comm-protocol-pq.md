@@ -458,9 +458,15 @@ epoch is the reader's current descriptor for that DID or a predecessor of it to 
 change is continuous for the reader, including a predecessor in an older suite during a
 suite migration (Section 6.1.5), and every descriptor the seat has presented is in that
 descriptor's lineage. A seat presenting a predecessor has not yet taken up the current
-descriptor (Section 11.2); an application MAY show that as pending. Whether a seat speaks
-for the DID is the application's to decide and display. It never changes whether MLS
-accepts a commit or message (Section 8.4).
+descriptor (Section 11.2); an application MAY show that as pending.
+
+A seat that presents a later descriptor of the current one's lineage does not speak for the
+DID yet: the reader may not have read the new key record, or may be waiting for an
+endorsement. It holds the seat's messages and reads the key record again, for as long as
+Section 14.11 allows.
+
+Whether a seat speaks for the DID is the application's to decide and display. It never
+changes whether MLS accepts a commit or message (Section 8.4).
 
 **Waiting for an endorsement.** An owner whose descriptor names an authority SHOULD publish
 the new key record only after the authority has published its endorsement (Section 6.3),
@@ -721,8 +727,8 @@ monitor.
 of its own; filtering a `rev` too far in the future is a monitor's job (Section 6.4).
 
 While a reader holds a hop's classification for an endorsement (Section 5.3), it does not
-move the pin to `C`. A seat presenting `C` or a later descriptor of the lineage is
-unresolvable meanwhile, and its messages are held (Sections 8.2 and 14.11); seats still
+move the pin to `C`. A seat presenting `C` or a later descriptor of the lineage is ahead of
+the pin meanwhile, and its messages are held (Sections 5.3, 8.2 and 14.11); seats still
 presenting a descriptor the reader already accepts carry on.
 
 **Reading a KeyPackage record.** The reader verifies the record's signature under the
