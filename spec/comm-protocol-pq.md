@@ -1468,7 +1468,7 @@ multipart bodies (a message has one Body with at most one attachment), MIMI topi
 
 ```cddl
 Attachment = {
-  1 => bstr             ; sealHeader: salt ‖ commitment of the sealed container
+  1 => bstr             ; sealHeader: salt ‖ commitment ‖ keyed snapshot of the sealed container
   2 => bstr             ; ciphertextDigest: storage name and fetch check
   3 => bstr             ; plaintextDigest: content claim; the container's AAD
   4 => uint             ; plaintextLength: cap before fetching; segment geometry
@@ -1497,9 +1497,10 @@ AudioParams = {
   `utf8("raAE-LP-v1")`, over the whole sealed blob, the whole plaintext and the plaintext
   prefix. They are [RAAE]'s hash, not hashes of Section 4.1.
 - **Checking.** Every member who decrypts the frame knows `cek`, so any of them could seal
-  a different object under it. A receiver therefore checks each segment against the
-  commitment in `sealHeader`, which the authenticated frame carries, never against anything
-  stored with the blob.
+  a different object under it. A receiver therefore checks each segment against the keyed
+  snapshot in `sealHeader`, which the authenticated frame carries, never against a snapshot
+  stored with the blob. The commitment alone is not enough: it binds the key and the
+  parameters, not the content.
 - **Storage.** The sealed blob is stored in the recipient's mailbox under
   `ciphertextDigest`. A receiver refuses to fetch more than `plaintextLength` implies,
   checks the fetched blob against `ciphertextDigest`, and keeps `cek` with the transcript
