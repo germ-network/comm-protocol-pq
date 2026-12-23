@@ -30,6 +30,11 @@ let package = Package(
 			url: "https://github.com/germ-network/GermConvenience.git",
 			.upToNextMinor(from: "0.16.0")
 		),
+		// Has SlimMLS and ciphersuite 0x0021 together, before a release has either.
+		.package(
+			url: "https://github.com/germ-network/swift-mls.git",
+			revision: "b84e0aedbdcec3ba9fb174a7e1b157d24b6daa13"
+		),
 	],
 	targets: [
 		.target(
@@ -50,7 +55,16 @@ let package = Package(
 				.product(name: "GermConvenience", package: "GermConvenience"),
 			]
 		),
-		.target(name: "CommProtocolMLS", dependencies: ["CommProtocol"]),
+		.target(
+			name: "CommProtocolMLS",
+			dependencies: [
+				"CommProtocol",
+				.product(name: "Crypto", package: "swift-crypto"),
+				.product(name: "MLSCodec", package: "swift-mls"),
+				.product(name: "MLSCrypto", package: "swift-mls"),
+				.product(name: "MLSProfileSlim", package: "swift-mls"),
+			]
+		),
 		.target(name: "VectorSupport", path: "Tests/VectorSupport"),
 		.testTarget(
 			name: "CommProtocolTests",
@@ -68,6 +82,17 @@ let package = Package(
 				.product(name: "AtprotoTypesVerifyMocks", package: "AtprotoTypes"),
 				.product(name: "GermConvenienceHTTP", package: "GermConvenience"),
 				.product(name: "Crypto", package: "swift-crypto"),
+			]
+		),
+		.testTarget(
+			name: "CommProtocolMLSTests",
+			dependencies: [
+				"CommProtocolMLS",
+				"VectorSupport",
+				.product(name: "Crypto", package: "swift-crypto"),
+				.product(name: "MLSCodec", package: "swift-mls"),
+				.product(name: "MLSCrypto", package: "swift-mls"),
+				.product(name: "MLSProfileSlim", package: "swift-mls"),
 			]
 		),
 		.testTarget(name: "VectorSupportTests", dependencies: ["VectorSupport"]),

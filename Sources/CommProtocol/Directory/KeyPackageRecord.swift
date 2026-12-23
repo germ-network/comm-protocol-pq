@@ -29,9 +29,11 @@ extension SlimKeyPackageRef: Codable {
 /// Nothing about them is checked, not even the signature. It is `Codable` for storage, not in the
 /// encoding of its lexicon.
 public struct KeyPackageRecord: Codable, Hashable, Sendable {
-	/// The SlimMLS KeyPackage.
+	/// The SlimMLS KeyPackage, as an `MLSMessage` of the `mls_slim_key_package` wire format.
 	public let keyPackage: Data
-	/// The large objects that the KeyPackage references.
+	/// The large objects that the KeyPackage references, in any order. Each is in the TLS encoding
+	/// that its reference hashes: `opaque<V>` for a key or a signature, and the `Credential` struct
+	/// for a credential.
 	public let objects: [Data]
 	/// The hostname of the relay that receives the account's messages.
 	public let relay: String

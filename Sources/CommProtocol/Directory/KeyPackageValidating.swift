@@ -73,3 +73,14 @@ extension KeyPackageContents {
 		return credential
 	}
 }
+
+extension IdentityDescriptor {
+	/// Returns the credential for the leaf of a KeyPackage whose `signature_key` is `leafKey`: its
+	/// `credential_type` and the content of its `leaf_credential<V>`. Returns `nil` if `signingKey`
+	/// is not this descriptor's key or is of suite 0.
+	package func prejoinCredential(
+		for leafKey: Data, signedBy signingKey: IdentitySigningKey
+	) throws -> (type: UInt16, content: Data)? {
+		fatalError("unimplemented")
+	}
+}

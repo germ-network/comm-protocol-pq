@@ -1,5 +1,5 @@
 {
-  "originHash" : "49134ce46ed44f683d8e77f11e29cbb768e6f3888eb482c45d1ea59336252c58",
+  "originHash" : "c4a476f55d843a5f674ecfd334db464872653a8197497fa4495565edc924423e",
   "pins" : [
     {
       "identity" : "atprotoclient",
@@ -80,6 +80,23 @@
       "state" : {
         "revision" : "a8e21d20ba39cdcbd148faf0ea78c7c28206449c",
         "version" : "1.18.0"
+      }
+    },
+    {
+      "identity" : "swift-mls",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/germ-network/swift-mls.git",
+      "state" : {
+        "revision" : "b84e0aedbdcec3ba9fb174a7e1b157d24b6daa13"
+      }
+    },
+    {
+      "identity" : "swift-secret-bytes",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/germ-network/swift-secret-bytes.git",
+      "state" : {
+        "revision" : "4f7d36ba92cc594bd5487d9053c39b05fe9e0105",
+        "version" : "0.7.1"
       }
     },
     {
