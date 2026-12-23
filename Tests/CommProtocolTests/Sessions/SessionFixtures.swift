@@ -147,6 +147,14 @@ struct Side {
 		try store()
 	}
 
+	/// Founds a session that `other` accepts at once.
+	mutating func start(joinedBy other: inout Side, at now: Date = midnight) throws {
+		try start(with: other, at: now)
+		let welcome = chat.deliveries.removeLast()
+		try other.receive(welcome, at: now)
+		try other.accept(from: self, at: now)
+	}
+
 	/// Delivers everything there is to deliver.
 	mutating func deliver(to other: inout Side, at now: Date = midnight) throws {
 		while let delivery = chat.deliveries.first {
