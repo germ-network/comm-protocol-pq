@@ -11,6 +11,18 @@ public struct SlimKeyPackageRef: Hashable, Sendable {
 	}
 }
 
+/// Encodes as a byte string.
+extension SlimKeyPackageRef: Codable {
+	public init(from decoder: any Decoder) throws {
+		self.init(try decoder.byteString())
+	}
+
+	public func encode(to encoder: any Encoder) throws {
+		var container = encoder.singleValueContainer()
+		try container.encode(bytes)
+	}
+}
+
 /// The record that publishes a KeyPackage and the relay to deliver to, with the fields it
 /// carries.
 ///

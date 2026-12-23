@@ -114,6 +114,11 @@ struct SampleKeyPackages: KeyPackageValidating {
 	) -> KeyPackageContents? {
 		objects.contains(sampleObject) ? contents[keyPackage] : nil
 	}
+
+	/// Returns what the KeyPackage named by `reference` says, as its owner knows it.
+	func contents(of reference: SlimKeyPackageRef) -> KeyPackageContents? {
+		contents[reference.bytes]
+	}
 }
 
 extension KeyRecordReading {
