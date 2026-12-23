@@ -7,7 +7,7 @@ private let suite0SignPrefix = Data("comm-protocol/suite0-sign/1".utf8)
 
 /// "This keeps these signatures apart from other uses of the same key with the empty
 /// context" (spec section 4.1).
-private let mlDSAContext = Data("comm-protocol/1".utf8)
+private let mldsaContext = Data("comm-protocol/1".utf8)
 
 /// The public half of an identity key, with the suite whose rules it signs by.
 public struct IdentityVerifyingKey: Hashable, Sendable {
@@ -30,7 +30,7 @@ public struct IdentityVerifyingKey: Hashable, Sendable {
 		self.suite = suite
 		self.scheme = scheme
 		// A slice keeps its indices, so copy to start at 0.
-		self.rawRepresentation = Data([UInt8](rawRepresentation))
+		self.rawRepresentation = Data(rawRepresentation)
 	}
 
 	/// Returns whether `signature` is this key's signature, under `label`, over `inputs`.
@@ -43,9 +43,9 @@ public struct IdentityVerifyingKey: Hashable, Sendable {
 			(try? Curve25519.Signing.PublicKey(rawRepresentation: rawRepresentation))?
 				.isStrictlyValidSignature(signature, for: suite0SignPrefix + hash)
 				?? false
-		case .mlDSA65:
+		case .mldsa65:
 			(try? MLDSA65.PublicKey(rawRepresentation: rawRepresentation))?
-				.isValidSignature(signature, for: hash, context: mlDSAContext)
+				.isValidSignature(signature, for: hash, context: mldsaContext)
 				?? false
 		}
 	}
@@ -55,7 +55,7 @@ public struct IdentityVerifyingKey: Hashable, Sendable {
 public struct IdentitySigningKey: Sendable {
 	private enum PrivateKey {
 		case ed25519(Curve25519.Signing.PrivateKey)
-		case mlDSA65(MLDSA65.PrivateKey)
+		case mldsa65(MLDSA65.PrivateKey)
 	}
 
 	/// The public half of this key.
@@ -66,8 +66,8 @@ public struct IdentitySigningKey: Sendable {
 	/// suite's set or `seed` is not 32 bytes.
 	///
 	/// - Parameter seed: For a new key, 32 bytes from a cryptographically secure random
-	///   source. For Ed25519 this is the private key of RFC 8032, and for ML-DSA the seed ξ
-	///   of FIPS 204.
+	///   source. For Ed25519 this is the RFC 8032 private key of the classical key in the
+	///   predecessor's declaration, and for ML-DSA the seed ξ of FIPS 204.
 	public init?(suite: ProtocolSuite, scheme: SignatureScheme, seed: some ContiguousBytes) {
 		let privateKey: PrivateKey
 		let publicKey: Data
@@ -78,12 +78,12 @@ public struct IdentitySigningKey: Sendable {
 				(privateKey, publicKey) = (
 					.ed25519(key), key.publicKey.rawRepresentation
 				)
-			case .mlDSA65:
+			case .mldsa65:
 				let key = try MLDSA65.PrivateKey(
 					seedRepresentation: seed.withUnsafeBytes { Data($0) },
 					publicKey: nil)
 				(privateKey, publicKey) = (
-					.mlDSA65(key), key.publicKey.rawRepresentation
+					.mldsa65(key), key.publicKey.rawRepresentation
 				)
 			}
 		} catch {
@@ -103,7 +103,7 @@ public struct IdentitySigningKey: Sendable {
 		let hash = verifyingKey.suite.hash(under: label, over: inputs)
 		return switch privateKey {
 		case .ed25519(let key): try key.signature(for: suite0SignPrefix + hash)
-		case .mlDSA65(let key): try key.signature(for: hash, context: mlDSAContext)
+		case .mldsa65(let key): try key.signature(for: hash, context: mldsaContext)
 		}
 	}
 }

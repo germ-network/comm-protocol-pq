@@ -37,6 +37,8 @@ struct StrictEd25519Tests {
 		#expect(valid == [2, 3])
 	}
 
+	// Computed from the curve equation: S = r, R = [r]B, and a message for which k mod L is a
+	// multiple of 8, so that [k]A is the identity.
 	@Test(
 		"Every encoding of a small-order key is rejected, though its signature satisfies the equation"
 	)

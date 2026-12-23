@@ -11,7 +11,7 @@ public enum ProtocolSuite: UInt16, Sendable {
 	public var signatureSchemes: Set<SignatureScheme> {
 		switch self {
 		case .suite0: [.ed25519]
-		case .suite1: [.mlDSA65]
+		case .suite1: [.mldsa65]
 		}
 	}
 
@@ -27,15 +27,14 @@ public enum ProtocolSuite: UInt16, Sendable {
 public enum SignatureScheme: UInt16, Sendable {
 	/// Pure Ed25519, which only suite 0 uses.
 	case ed25519 = 0x0807
-	/// Pure ML-DSA-65. draft-ietf-tls-mldsa-01 requests this code, which is provisional
-	/// until registered.
-	case mlDSA65 = 0x0905
+	/// Pure ML-DSA-65, as registered from draft-ietf-tls-mldsa-06.
+	case mldsa65 = 0x0905
 
 	/// The length that the algorithm fixes for a public key.
 	public var publicKeyByteCount: Int {
 		switch self {
 		case .ed25519: 32
-		case .mlDSA65: 1952
+		case .mldsa65: 1952
 		}
 	}
 }

@@ -6,6 +6,7 @@ import VectorSupport
 @testable import CommProtocol
 
 struct IdentityKeyTests {
+	/// Keys and signatures made with OpenSSL.
 	struct Vector: Decodable {
 		let suite: UInt16
 		let scheme: UInt16
@@ -114,7 +115,7 @@ struct IdentityKeyTests {
 		let seed = Data(repeating: 1, count: 32)
 		let privateKey = try MLDSA65.PrivateKey(seedRepresentation: seed, publicKey: nil)
 		let key = try #require(
-			IdentitySigningKey(suite: .suite1, scheme: .mlDSA65, seed: seed)
+			IdentitySigningKey(suite: .suite1, scheme: .mldsa65, seed: seed)
 		).verifyingKey
 		let inputs = [HashInput.utf8("from"), .utf8("to")]
 		let hash = ProtocolSuite.suite1.hash(under: .succession, over: inputs)
@@ -173,8 +174,8 @@ struct IdentityKeyTests {
 	func rejectsMalformedKeys() {
 		let schemes:
 			[(ProtocolSuite, SignatureScheme, other: SignatureScheme, length: Int)] = [
-				(.suite0, .ed25519, .mlDSA65, 32),
-				(.suite1, .mlDSA65, .ed25519, 1952),
+				(.suite0, .ed25519, .mldsa65, 32),
+				(.suite1, .mldsa65, .ed25519, 1952),
 			]
 		for (suite, scheme, other, length) in schemes {
 			func verifyingKey(_ scheme: SignatureScheme, length: Int)
