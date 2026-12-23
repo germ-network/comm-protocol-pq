@@ -1735,8 +1735,9 @@ member's alone, so a delivery to it tells the issuer that the member has spent i
 grant counts toward a member's supply while it is unspent and more than half its
 lifetime remains. When an issuer sends a frame, it tops up any member whose
 supply is below half a target of its own choosing, to that target (8 is suggested). A
-delivery from a member through the standing grant means that member's slice is
-exhausted, and the issuer tops it up at its next send. A holder uses a member's grants
+session message from a member through the standing grant means that member's slice is
+exhausted, and the issuer tops it up at its next send. A Welcome doesn't, since it takes the
+standing grant whatever its sender holds (Section 10.2). A holder uses a member's grants
 soonest-expiring first, and the standing grant when none is left. A grant whose delivery
 was lost stops counting when it expires; no other margin is needed. An issuer that accepts a
 discontinuous change of a member's identity key takes the member to have lost its grants: it
