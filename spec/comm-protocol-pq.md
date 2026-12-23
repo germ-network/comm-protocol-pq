@@ -345,7 +345,8 @@ where `lineage` is the lineage id's IdentityDescriptorRef bytes, or `ε` when nu
 `authority` is `utf8(DID)`, or `ε` when null. The suite is outside the hash because it
 selects the hash, and is repeated inside so that the digest commits to it. Under suites 0
 and 1 an IdentityDescriptorRef is 34 bytes. Every signature takes an IdentityDescriptorRef
-in this form.
+in this form. An object that holds a reference of another length, or of a suite the reader
+does not support, does not decode. Such a value is malformed, not an unresolved reference.
 
 Mutable data (the handle, the profile) is excluded. Applications key long-lived data by
 lineage id and per-key data by IdentityDescriptorRef.
@@ -355,9 +356,10 @@ one the reader supports; `alg` and `claim_tag` are in that suite's sets; `pk` ha
 length its algorithm fixes (1,952 bytes for ML-DSA-65 [FIPS204], 32 bytes for Ed25519);
 the atproto claim's `subject` and a non-null `authority` are non-empty UTF-8, with no other
 syntax checked; and either `lineage` is null and `depth` is 0, or `lineage` is non-null and
-`depth` is at least 1. A suite-0 IdentityDescriptor is well formed only if it has the form
-Section 7.1 derives: `alg` `0x0807`, a 32-byte `pk`, the atproto claim, null `lineage`,
-depth 0 and null `authority`. Checking this needs no declaration record.
+of a suite no higher than the descriptor's own, and `depth` is at least 1. A suite-0
+IdentityDescriptor is well formed only if it has the form Section 7.1 derives: `alg`
+`0x0807`, a 32-byte `pk`, the atproto claim, null `lineage`, depth 0 and null `authority`.
+Checking this needs no declaration record.
 
 To **resolve** an IdentityDescriptorRef `r`, a reader obtains a candidate
 IdentityDescriptor `I` (carried with `r`, cached, or fetched), checks that it is well
