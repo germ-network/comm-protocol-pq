@@ -1,6 +1,14 @@
 import Crypto
 import Foundation
 
+/// The predecessor protocol signs some untagged messages with the same Ed25519 key, and
+/// "the prefix keeps this signature apart from them" (spec section 4.1).
+private let suite0SignPrefix = Data("comm-protocol/suite0-sign/1".utf8)
+
+/// "This keeps these signatures apart from other uses of the same key with the empty
+/// context" (spec section 4.1).
+private let mlDSAContext = Data("comm-protocol/1".utf8)
+
 /// The public half of an identity key, with the suite whose rules it signs by.
 public struct IdentityVerifyingKey: Hashable, Sendable {
 	/// The suite whose hash and labels this key's signatures use.
@@ -16,14 +24,30 @@ public struct IdentityVerifyingKey: Hashable, Sendable {
 	/// These are the conditions a well-formed descriptor sets on its key. An Ed25519 key
 	/// that meets them can still be one that verifies nothing.
 	public init?(suite: ProtocolSuite, scheme: SignatureScheme, rawRepresentation: Data) {
-		fatalError("unimplemented")
+		guard suite.signatureSchemes.contains(scheme),
+			rawRepresentation.count == scheme.publicKeyByteCount
+		else { return nil }
+		self.suite = suite
+		self.scheme = scheme
+		// A slice keeps its indices, so copy to start at 0.
+		self.rawRepresentation = Data([UInt8](rawRepresentation))
 	}
 
 	/// Returns whether `signature` is this key's signature, under `label`, over `inputs`.
 	func isValidSignature(
 		_ signature: Data, under label: Label, over inputs: [HashInput]
 	) -> Bool {
-		fatalError("unimplemented")
+		let hash = suite.hash(under: label, over: inputs)
+		return switch scheme {
+		case .ed25519:
+			(try? Curve25519.Signing.PublicKey(rawRepresentation: rawRepresentation))?
+				.isStrictlyValidSignature(signature, for: suite0SignPrefix + hash)
+				?? false
+		case .mlDSA65:
+			(try? MLDSA65.PublicKey(rawRepresentation: rawRepresentation))?
+				.isValidSignature(signature, for: hash, context: mlDSAContext)
+				?? false
+		}
 	}
 }
 
@@ -45,12 +69,41 @@ public struct IdentitySigningKey: Sendable {
 	///   source. For Ed25519 this is the private key of RFC 8032, and for ML-DSA the seed ξ
 	///   of FIPS 204.
 	public init?(suite: ProtocolSuite, scheme: SignatureScheme, seed: some ContiguousBytes) {
-		fatalError("unimplemented")
+		let privateKey: PrivateKey
+		let publicKey: Data
+		do {
+			switch scheme {
+			case .ed25519:
+				let key = try Curve25519.Signing.PrivateKey(rawRepresentation: seed)
+				(privateKey, publicKey) = (
+					.ed25519(key), key.publicKey.rawRepresentation
+				)
+			case .mlDSA65:
+				let key = try MLDSA65.PrivateKey(
+					seedRepresentation: seed.withUnsafeBytes { Data($0) },
+					publicKey: nil)
+				(privateKey, publicKey) = (
+					.mlDSA65(key), key.publicKey.rawRepresentation
+				)
+			}
+		} catch {
+			return nil
+		}
+		guard
+			let verifyingKey = IdentityVerifyingKey(
+				suite: suite, scheme: scheme, rawRepresentation: publicKey)
+		else { return nil }
+		self.verifyingKey = verifyingKey
+		self.privateKey = privateKey
 	}
 
 	/// Returns a signature under `label` over `inputs`: `Sign(sk, label; inputs)` of spec
 	/// section 4.1.
 	func signature(under label: Label, over inputs: [HashInput]) throws -> Data {
-		fatalError("unimplemented")
+		let hash = verifyingKey.suite.hash(under: label, over: inputs)
+		return switch privateKey {
+		case .ed25519(let key): try key.signature(for: suite0SignPrefix + hash)
+		case .mlDSA65(let key): try key.signature(for: hash, context: mlDSAContext)
+		}
 	}
 }

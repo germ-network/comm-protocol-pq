@@ -32,21 +32,31 @@ enum HashInput {
 	static let absent = HashInput.bytes(Data())
 
 	static func uint16(_ value: UInt16) -> HashInput {
-		fatalError("unimplemented")
+		.bytes(withUnsafeBytes(of: value.bigEndian) { Data($0) })
 	}
 
 	static func uint64(_ value: UInt64) -> HashInput {
-		fatalError("unimplemented")
+		.bytes(withUnsafeBytes(of: value.bigEndian) { Data($0) })
 	}
 
 	static func utf8(_ string: String) -> HashInput {
-		fatalError("unimplemented")
+		.bytes(Data(string.utf8))
 	}
 }
 
 extension ProtocolSuite {
 	/// Returns `Hash_s(label; inputs)` of spec section 4.1, where `s` is this suite.
 	func hash(under label: Label, over inputs: [HashInput]) -> Data {
-		fatalError("unimplemented")
+		let items = inputs.map { input in
+			switch input {
+			case .bytes(let bytes): bytes
+			case .list(let label, let elements): hash(under: label, over: elements)
+			}
+		}
+		let customization = Data(label.rawValue.utf8)
+		return switch self {
+		case .suite0, .suite1:
+			Data(SequenceHash<SHA256>.hash(items, customization: customization))
+		}
 	}
 }
