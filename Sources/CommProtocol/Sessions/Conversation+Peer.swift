@@ -194,6 +194,7 @@ extension Conversation {
 		case .held: return false
 		case .refused:
 			welcomes.remove(at: index)
+			discardUnclaimed()
 			return false
 		case .accepted(let session, let introduction):
 			welcomes.remove(at: index)
@@ -231,6 +232,7 @@ extension Conversation {
 			return
 		}
 		welcomeBook.dispose(of: welcomes.remove(at: index).welcome)
+		discardUnclaimed()
 	}
 
 	// MARK: This member's lineage

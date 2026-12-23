@@ -11,7 +11,7 @@ struct WelcomeBook: Codable, Sendable {
 	/// Each commits to the KeyPackage the Welcome was sealed to. They are never dropped, though
 	/// they may be with the KeyPackage's private keys: a Welcome that is held can be joined
 	/// without those.
-	private var decided: Set<Data> = []
+	private(set) var decided: Set<Data> = []
 
 	/// Creates a book that has seen no Welcome.
 	init() {}
