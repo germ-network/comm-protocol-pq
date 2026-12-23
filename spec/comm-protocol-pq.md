@@ -1917,8 +1917,8 @@ service, not a forgery.
 
 A member bounds the stall in two steps:
 
-1. After a wait of the application's choosing, it SHOULD start a repair, a new session
-   through the standing grant (Section 14.8), and keeps holding the message meanwhile.
+1. After a wait of the application's choosing, it SHOULD start a new session through the
+   standing grant (Section 10.4), and keeps holding the message meanwhile.
 2. Once the absence horizon (Section 10.6) has passed since it received the message, it
    discards whatever it still holds; nothing delivered is retained longer.
 
