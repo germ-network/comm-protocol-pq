@@ -18,6 +18,7 @@ public enum VectorFile {
 	static func load<T: Decodable>(
 		_ area: String, as type: T.Type, from directory: URL
 	) throws -> T {
-		fatalError("unimplemented")
+		let file = directory.appending(path: "\(area).json")
+		return try JSONDecoder().decode(type, from: Data(contentsOf: file))
 	}
 }
