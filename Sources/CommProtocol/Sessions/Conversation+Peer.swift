@@ -26,27 +26,57 @@ extension Conversation {
 		with records: PeerRecords, by scheme: some SessionScheme<Group>, now: Date,
 		accepting unproven: KeyRecordReading? = nil
 	) -> KeyRecordReading? {
-		read(records, by: scheme, now: now).reading
+		read(records, by: scheme, now: now, accepting: unproven).reading
 	}
 
 	/// Does what `refresh` says. Also returns the KeyPackage to start a session with, if the
 	/// records have one.
 	private mutating func read(
-		_ records: PeerRecords, by scheme: some SessionScheme<Group>, now: Date
+		_ records: PeerRecords, by scheme: some SessionScheme<Group>, now: Date,
+		accepting unproven: KeyRecordReading? = nil
 	) -> (reading: KeyRecordReading?, keyPackage: CurrentKeyPackage?) {
 		discardExpired(now: now)
 		var reading = KeyRecordReading(
 			of: peer, from: records.keys, comparedWith: pin,
 			endorsedBy: records.endorsements)
+		if let unprovenPin = reading?.unprovenPin, unprovenPin == unproven?.unprovenPin {
+			reading = .discontinuous(unprovenPin)
+		}
 		let keyPackage = reading?.pinKeyPackage(
 			from: records.keyPackages, validatedBy: scheme)
-		if case .accepted(let accepted) = reading {
+		switch reading {
+		case .accepted(let accepted): pin = accepted
+		case .discontinuous(let accepted):
+			if let pin {
+				startOver(from: pin.descriptor, to: accepted.descriptor, now: now)
+			}
 			pin = accepted
+		case .unendorsed(_, let holding, _): pin = holding
+		case .stale, nil: break
 		}
 		peerRelay = keyPackage?.relay ?? peerRelay
 		keepKeyPackages(of: records, by: scheme)
 		retryHeld(knowing: records.descriptors, now: now)
 		return (reading, keyPackage)
+	}
+
+	/// Cuts off what belongs to the peer's old key, before anything of the new one's is used.
+	private mutating func startOver(
+		from old: IdentityDescriptor, to new: IdentityDescriptor, now: Date
+	) {
+		grants.restartStream(of: peerIndex)
+		sent.closeFrames(to: peerIndex)
+		let lost = received.restartStream(
+			of: peerIndex, from: old.lineageID, to: new.lineageID, atDepth: new.depth)
+		let (count, overflows) = lost.addingReportingOverflow(
+			keyChangeNotice?.lostMessageCount ?? 0)
+		keyChangeNotice = KeyChangeNotice(lostMessageCount: overflows ? .max : count)
+
+		activate(nil, now: now)
+		for index in sessions.indices {
+			sessions[index].isOver = true
+		}
+		deliveries = []
 	}
 
 	/// Adds to each pending Welcome the records that hold the KeyPackage it names.
@@ -180,7 +210,13 @@ extension Conversation {
 	public mutating func startLineage(
 		as own: IdentityDescriptor, standingGrant: MailboxKey, now: Date
 	) {
-		fatalError("unimplemented")
+		guard own.claim.did == self.own, own.lineageID != sent.lineage,
+			let ownIndex = cohort.index(of: self.own)
+		else { return }
+		sent = SentStream(ownIndex: ownIndex, lineage: own.lineageID)
+		ownViewOrdinal += 1
+		grants.replaceStandingGrant(with: standingGrant, now: now)
+		activate(nil, now: now)
 	}
 }
 
@@ -193,5 +229,16 @@ extension PeerRecords {
 			.compactMap {
 				try? StrictCBOR.decodeCanonical(IdentityDescriptor.self, from: $0)
 			}
+	}
+}
+
+extension KeyRecordReading {
+	/// The pin to store if the application accepts a key that nothing proves, or `nil` if the
+	/// reading needs no consent.
+	fileprivate var unprovenPin: Pin? {
+		switch self {
+		case .unendorsed(_, _, let accepting), .stale(let accepting): accepting
+		case .accepted, .discontinuous: nil
+		}
 	}
 }

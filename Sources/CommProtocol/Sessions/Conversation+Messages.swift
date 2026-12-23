@@ -177,14 +177,18 @@ extension Conversation {
 				case .unresolved: return false
 				}
 			}
-			if session.peerSeat.binding(under: pin) == .ahead { return false }
+			switch session.peerSeat.binding(under: pin) {
+			case .ahead: return false
+			case .broken:
+				if sessions[index].id == activeSessionID {
+					activate(nil, now: now)
+				}
+				sessions[index].isOver = true
+			case .current, .pending: break
+			}
 			sessions[index].session = session
-			sessions[index].lastUsedAt = now
-			if let standingGrant = sessions[index].unansweredGrant {
-				grants.recordJoin(by: peerIndex, introducedWith: standingGrant)
-				sessions[index].unansweredGrant = nil
-				let id = sessions[index].id
-				deliveries.removeAll { $0.foundedSessionID == id }
+			if !sessions[index].isOver {
+				recordUse(ofSessionAt: index, now: now)
 			}
 			takenBodies[Self.digest(of: body)] = now
 			if let frame = opened.frame {
@@ -195,6 +199,17 @@ extension Conversation {
 		return false
 	}
 
+	/// Records that the peer wrote in a session that isn't over, which answers its Welcome.
+	private mutating func recordUse(ofSessionAt index: Int, now: Date) {
+		sessions[index].lastUsedAt = now
+		if let standingGrant = sessions[index].unansweredGrant {
+			grants.recordJoin(by: peerIndex, introducedWith: standingGrant)
+			sessions[index].unansweredGrant = nil
+			let id = sessions[index].id
+			deliveries.removeAll { $0.foundedSessionID == id }
+		}
+	}
+
 	private mutating func takeFrame(
 		_ encoded: Data, in pooled: PooledSession<Group>, now: Date
 	) {
@@ -202,10 +217,37 @@ extension Conversation {
 			return
 		}
 		let sender = pooled.session.peer
-		guard let receipt = received.receive(frame.seq, from: sender) else { return }
+		let receipt = pooled.isOver ? nil : received.receive(frame.seq, from: sender)
+		if let receipt {
+			takeAllButContent(of: frame, in: pooled.session)
+			if receipt.isHighest,
+				pooled.session.ownSeat.descriptor.lineageID == sent.lineage
+			{
+				activate(pooled.id, now: now)
+			}
+		}
+
+		// There is no view yet if the session was over before any frame was taken.
+		let viewOrdinal = received.viewOrdinal(for: sender) ?? 0
+		guard let content = frame.content,
+			let write = try? Write(
+				content, by: peer, in: cohort, viewOrdinal: viewOrdinal,
+				seq: frame.seq, thread: frame.thread)
+		else { return }
+		if receipt == nil {
+			doubtfulWrites.append(write)
+		} else {
+			messages.apply(write)
+		}
+	}
+
+	/// Takes the acknowledgements and grants of a frame of the current view.
+	private mutating func takeAllButContent(
+		of frame: CohortEnvelope, in session: OneToOneSession<Group>
+	) {
 		let outcome = sent.apply(
-			frame.acks, from: sender,
-			ownLineage: pooled.session.ownSeat.descriptor.lineageID)
+			frame.acks, from: session.peer,
+			ownLineage: session.ownSeat.descriptor.lineageID)
 		for write in outcome.lost.values {
 			deliveryStates[write] = .notDelivered
 		}
@@ -218,23 +260,13 @@ extension Conversation {
 			grants.receive(
 				standingGrant: standingGrant, from: peerIndex, inFrame: frame.seq)
 		}
-		if receipt.isHighest {
-			activate(pooled.id, now: now)
-		}
-
-		guard let content = frame.content,
-			let viewOrdinal = received.viewOrdinal(for: sender),
-			let write = try? Write(
-				content, by: peer, in: cohort, viewOrdinal: viewOrdinal,
-				seq: frame.seq, thread: frame.thread)
-		else { return }
-		messages.apply(write)
 	}
 
 	/// Moves one of `doubtfulWrites` to `messages`, where it ranks by the identity key that its
 	/// session was formed with. Does nothing if `write` isn't one of them.
 	public mutating func show(_ write: Write) {
-		fatalError("unimplemented")
+		guard let index = doubtfulWrites.firstIndex(of: write) else { return }
+		messages.apply(doubtfulWrites.remove(at: index))
 	}
 
 	// MARK: Waiting
@@ -246,7 +278,8 @@ extension Conversation {
 	/// and call `refresh`. After a wait of the application's choosing, start a new session; the
 	/// messages stay held (spec section 14.11).
 	public var stalledSince: Date? {
-		let lastFormedAt = sessions.map(\.formedAt).max() ?? .distantPast
+		let lastFormedAt =
+			sessions.filter { !$0.isOver }.map(\.formedAt).max() ?? .distantPast
 		return heldBodies.map(\.receivedAt).filter { $0 >= lastFormedAt }.min()
 	}
 

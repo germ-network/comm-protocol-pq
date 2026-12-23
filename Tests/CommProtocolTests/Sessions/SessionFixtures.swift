@@ -62,6 +62,8 @@ struct Side {
 	var keyRecord: VerifiedRecord<CurrentKeyRecord>
 	/// The successions that the key record carries.
 	var hops: [SuccessionHop] = []
+	/// The last digit of the TID of the commit that published the key record, at most 7.
+	private var revision = 3
 	var pool: GrantPool
 	var chat: Conversation<InMemoryGroup>
 	/// Whether it is stored as JSON after each call, and then as CBOR.
@@ -73,7 +75,7 @@ struct Side {
 		standingGrant: UInt8
 	) throws {
 		members = [member]
-		keyRecord = try member.identity.keyRecord(at: 3)
+		keyRecord = try member.identity.keyRecord(at: revision)
 		pool = GrantPool(relay: member.published.relay)
 		pool.add(grants(numbers, host: member.published.relay))
 		chat = try #require(
@@ -173,10 +175,31 @@ struct Side {
 	mutating func succeed(seed: UInt8, withHop hasHop: Bool = true) throws {
 		let successor = try member.identity.successor(seed: seed)
 		hops = hasHop ? hops + [try member.identity.hop(to: successor)] : []
-		let depth = successor.descriptor.depth
+		revision += 1
 		keyRecord = try successor.keyRecord(
-			through: hops, counter: depth + 1, at: 3 + Int(depth))
+			through: hops, counter: successor.descriptor.depth + 1, at: revision)
 		try replaceKeyPackage(of: successor)
+	}
+
+	/// Goes on under a new identity key that nothing links to the one before, and publishes it.
+	mutating func startLineage(seed: UInt8, standingGrant: UInt8) throws {
+		let identity = try Identity(
+			seed: Data(repeating: seed, count: 32),
+			claim: member.identity.descriptor.claim)
+		hops = []
+		revision += 1
+		keyRecord = try identity.keyRecord(at: revision)
+		try replaceKeyPackage(of: identity)
+		chat.startLineage(
+			as: identity.descriptor, standingGrant: MailboxKey(number: standingGrant),
+			now: midnight)
+		try store()
+	}
+
+	/// Returns a message in which this side's first session carries `frame`.
+	mutating func protect(_ frame: CohortEnvelope, to key: MailboxKey) throws -> Delivery {
+		let body = try chat.sessions[0].session.group.protect(StrictCBOR.encode(frame))
+		return .message(body, to: .standingGrant(key))
 	}
 
 	/// Says `text` with a commit by which this member's leaf takes up `identity`.
