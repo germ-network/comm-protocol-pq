@@ -771,7 +771,8 @@ with the Welcome. It checks the record as it would a current one, except that:
 
 - the commit's signature is checked under the DID document's current `#atproto` signing key
   or, if that fails, under an earlier one that the DID's history proves: for did:plc, the
-  signing key of any operation in the DID's valid operation log. The reader does not ask
+  signing key of any operation in the DID's valid operation log that was not nullified,
+  since a recovery nullifies operations that may name a thief's key. The reader does not ask
   when the commit was made, since `rev` is not a time. A method that proves no history, such
   as did:web, offers only the current key. If no such key verifies the commit, the record is
   unavailable;
