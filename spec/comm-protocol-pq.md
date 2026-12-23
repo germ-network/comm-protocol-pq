@@ -1469,9 +1469,10 @@ MessageRef = u16(1) ‖ Hash_1("comm-protocol/content-ref/1";
 ```
 
 `did_0` … `did_n−1` are the cohort's DIDs in member-index order (Section 9.2). `content`
-is the exact byte string of envelope key 3. The sender's DID and the salt keep identical
-messages apart and stop anyone but the sender from constructing a collision; the cohort
-keeps a reference from resolving against a copy re-posted in another cohort.
+is the encoded Content, exactly as envelope key 3 carries it, without that byte string's own
+CBOR header. The sender's DID and the salt keep identical messages apart and stop anyone but
+the sender from constructing a collision; the cohort keeps a reference from resolving
+against a copy re-posted in another cohort.
 
 The hash is fixed by the content format, not by the sender's identity-key suite, so a
 reference stays the same across a suite migration. The `u16` prefix names the hash, as an
