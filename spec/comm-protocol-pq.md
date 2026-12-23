@@ -688,6 +688,9 @@ another monitor.
 **Pins.** For each DID it reads, a reader keeps:
 
 - the current IdentityDescriptor, which includes its lineage id, depth and authority;
+- the IdentityDescriptorRefs of the earlier descriptors from which the change to it was
+  continuous, so that a seat presenting one still speaks for the DID once the hop is trimmed
+  (Section 5.3). A discontinuous change clears them;
 - the highest key-record `counter`, KeyPackage-record `counter`, depth and format version
   (Section 6.1.1) seen in that lineage;
 - the CIDs of the key record and the KeyPackage record that carried those counters, which
