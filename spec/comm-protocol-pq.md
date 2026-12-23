@@ -1,8 +1,9 @@
 # Comm Protocol (PQ): Specification
 
 Status: draft. Sections marked *TBD* are not yet written.
-This is generated from the design documents in [`docs/`](../docs/); 
-those documents take precedence in any conflict.
+This is generated from the design documents in [`docs/`](../docs/).
+In a conflict, those documents govern intent; this one governs wire formats, hash and
+signature inputs, and procedures. A conflict is a defect in one of them, to be reported.
 
 `[Open: …]` marks a question not yet decided;
 `[Editor's note: …]` marks a known inconsistency or an editorial choice to be confirmed.
@@ -152,6 +153,9 @@ Stream:
 : The sequence of frames that one sender sends to one cohort under one lineage, numbered
   by `seq`.
 
+View (of a stream):
+: A receiver's own record of which `seq` values it has taken from a stream (Section 9.2).
+
 Thread:
 : A conversation among a cohort, named by a thread id in the frame. One stream carries the
   frames of every thread.
@@ -180,7 +184,7 @@ Write:
 ```
 
 - **Identity keys** (Sections 4 and 5). A user holds one current IdentityDescriptor per
-  DID, in a lineage. Its key signs a LeafCredential for each leaf key, per context.
+  DID, in a lineage. Its key signs each leaf's LeafCredential, per context.
 - **Key directory** (Sections 6 and 7). The user's repository publishes the current
   IdentityDescriptor with its recent successions, a last-resort KeyPackage with the user's
   relay, and contact policy. Readers read it through key monitors, keep a pin per DID, and
@@ -279,8 +283,9 @@ with `s` the suite of the signing identity key.
   an `A` of small order, and uses the cofactorless equation `[S]B = R + [k]A`, so that
   every verifier reaches the same answer.
 
-MLS's own signatures (leaf nodes, KeyPackages, framed content) are unchanged and use
-`SignWithLabel` as [RFC9420] defines.
+MLS's own signatures (leaf nodes, KeyPackages, framed content) use `SignWithLabel` as
+[RFC9420] defines. They are unchanged, except that an application message in a 1:1 session
+has none (Section 8.1).
 
 ## 5. Identity Keys and Descriptors
 
@@ -435,7 +440,7 @@ change to it is continuous or not. Continuity decides what follows:
 | Key-change notice | none needed | SHOULD be shown |
 | Sessions (1:1 and bundles) | continue, with their secrets | a new session is formed with the new identity key; nothing from the old session reaches it |
 | The cohort's conversation | continues | continues in the application, with a notice |
-| That member's stream (Section 9.2) | continues | a new stream starts at 1, even if the new descriptor claims the same lineage |
+| That member's stream (Section 9.2) | continues | a new lineage starts a new stream at 1; if the new descriptor claims the same lineage, the reader opens a new view of the stream |
 
 
 [Editor's note: `docs/01a` describes a group backed by one MLS group, where a
@@ -563,12 +568,15 @@ The KeyPackage is a last-resort KeyPackage, used by every initiator until replac
   [RFC9420] Section 7.2 to the full range, so that no clock enters an add. Key
   replacement, not expiry, bounds the KeyPackage's life.
 - The owner SHOULD replace it on a randomized schedule, and MUST replace it, with a fresh
-  leaf key and a higher counter, on any device removal.
+  leaf key and a higher counter, on any device removal. That does not by itself stop the
+  removed device from founding sessions with the old one (Section 14.9).
 - After replacing it, the owner keeps the old KeyPackage's private keys until it has
   drained every mailbox, starting at least one day after the replacement, and MUST delete
   them once the absence horizon has passed since that day (Section 10.6). An initiator
-  reads the KeyPackage record at most one day before delivering a Welcome to it. A
-  Welcome kept for inspection keeps what it needs to be joined.
+  reads the KeyPackage record at most one day before delivering a Welcome to it, and
+  delivers a Welcome at most one day after founding its session. A
+  Welcome kept for inspection keeps what it needs to be joined, and a 1:1 session keeps its
+  own copy of the leaf's keys until this member's first commit with an UpdatePath.
 - It is published whatever the contact policy.
 
 #### 6.1.4. Contact policy records
@@ -612,8 +620,11 @@ Key and KeyPackage records exist per suite, under the suite as record key. A sui
 migration is a succession: the new suite's descriptor is in the same lineage as the old
 suite's, at the next depth, and the new suite's key record carries the hop from the old
 suite's descriptor, as the first post-quantum descriptor carries the hop from suite 0
-(Section 7.2). During the migration both suites' records are published, written together,
-and the new suite's key record keeps that hop until the migration ends. A reader's current
+(Section 7.2). During the migration both suites' records are published, and every write
+carries both. In each write, for each record type, the newer suite's `counter` MUST be the
+higher of the two, so that a reader moving to the new suite never sees the counter fall or
+repeat. The new suite's key record keeps that hop until the migration ends. A reader's
+current
 identity key for the DID is the one in the newest suite it supports; for a reader that moves
 to the new suite, the change is continuous through the hop. When the migration ends, the
 old-suite records are deleted and the succeeded key stops signing.
@@ -645,16 +656,21 @@ The identity-key signatures of Section 6.1 bind its content to the identity key.
 
 **Several monitors.** Records verify themselves, so a monitor can withhold a record or
 serve a stale one but cannot forge one. A reader that asks several monitors takes the
-valid record with the highest counter; it needs no vote. Freshness hints, where a monitor
-gives them, are at most a reason to ask another monitor.
+valid record with the highest counter or, between records of different lineages, the one
+whose repository commit has the latest `rev`, compared as TIDs [ATPROTO]; it needs no
+vote. Freshness hints, where a monitor gives them, are at most a reason to ask another
+monitor.
 
 **Pins.** For each DID it reads, a reader keeps:
 
 - the current IdentityDescriptor, which includes its lineage id, depth and authority;
 - the highest key-record `counter`, KeyPackage-record `counter`, depth and format version
   (Section 6.1.1) seen in that lineage;
+- the CIDs of the key record and the KeyPackage record that carried those counters, which
+  decide whether a record is byte-identical to the pinned one;
 - the highest protocol suite seen for the DID;
-- the lineages seen superseded;
+- the latest `rev` of a repository commit from which it accepted a key record;
+- the lineages seen superseded, in the order it saw them superseded;
 - whether it has ever seen a post-quantum key record for the DID (Section 7.4).
 
 **Reading a key record.** For DID `d`, a reader:
@@ -684,9 +700,18 @@ gives them, are at most a reason to ask another monitor.
    - a different lineage that the reader has seen superseded for this DID: a replay. The
      reader MUST reject the record. A reader keeps the set of lineages it has seen
      superseded for each DID it pins;
+   - a different lineage, read from a commit whose `rev` is not later than the pinned one:
+     probably a stale record. The reader rejects the record, unless the application accepts
+     it as a discontinuous change, as below; the pinned `rev` then becomes that commit's,
+     though it is lower. A pin with no `rev`, such as one to a classical key only, skips
+     this check;
    - any other different lineage: a discontinuous change. The pinned lineage joins the
      superseded set.
-7. Updates the pin to `C` with the counter, depth and version seen.
+7. Updates the pin to `C` with the counter, depth and version seen, and, unless step 6 set
+   it, the later of the pinned `rev` and the one seen.
+
+`rev` is a logical clock [ATPROTO]. A reader compares it only for order, never with a clock
+of its own; filtering a `rev` too far in the future is a monitor's job (Section 6.4).
 
 While a reader holds a hop's classification for an endorsement (Section 5.3), it does not
 move the pin to `C`. A seat presenting `C` or a later descriptor of the lineage is
@@ -702,6 +727,32 @@ KeyPackage's leaf credential names that descriptor's IdentityDescriptorRef in th
 that its ciphersuite is one of Section 8.3 and its capabilities cover what a session needs
 (Section 8.4), that every reference in it resolves from `objects`, and that `relay` is a
 syntactically valid hostname.
+
+**Reading a replaced KeyPackage record.** A 1:1 Welcome names the initiator's KeyPackage by
+its SlimKeyPackageRef (Section 8.1), and the initiator may have replaced it since. A
+recipient first reads the DID's current key and KeyPackage records. If the current
+KeyPackage is not the one named, it asks its monitors for the record that held it (Section
+6.4), when it first opens the Welcome, which it does on fetching it, and keeps that record
+with the Welcome. It checks the record as it would a current one, except that:
+
+- the commit's signature is checked under the DID document's current `#atproto` signing key
+  or, if that fails, under an earlier one that the DID's history proves: for did:plc, the
+  signing key of any operation in the DID's valid operation log. The reader does not ask
+  when the commit was made, since `rev` is not a time. A method that proves no history, such
+  as did:web, offers only the current key. If no such key verifies the commit, the record is
+  unavailable;
+- the record is not the current one, so the pinned counter, the comparison with the pinned
+  record and the pinned format version do not apply;
+- it never moves the pin, and it serves only to check the Welcome that names it. A reader
+  MUST NOT found a session from it or use its `relay`.
+
+The record's signature is still checked under the DID's current descriptor for that suite. A
+KeyPackage signed under an earlier one fails, so a Welcome does not outlive a change of the
+initiator's identity key. While a reader holds a hop for an endorsement (Section 5.3), it
+holds the Welcome too.
+
+If no monitor has the record, the KeyPackage is an unresolvable reference (Section 14.11):
+the recipient holds the Welcome and MUST NOT accept it.
 
 **On failure.** A record that fails a check is treated as absent. A DID whose records are
 absent, invalid or unresolvable has no usable binding: the reader MUST NOT start a new
@@ -760,17 +811,32 @@ change is discontinuous (Section 5.3).
 A key monitor follows the atproto repository event stream (the firehose), or syncs
 repositories, and keeps, per DID, a history of the key, KeyPackage, contact-policy and
 authority records, and during the transition of `com.germnetwork.declaration`. It
-serves its current snapshot of the key directory.
+serves its current snapshot of the key directory and, for a window, replaced KeyPackage
+records (below).
 
 - A monitor cannot issue keys. It can deny service, serve stale content, or split its view
   among requesters.
 - A monitor's view of authority records makes a withheld, late, split or wrong
   endorsement visible, as it does for key records.
 - A monitor applies the migration policy of Section 7.4 to the classical directory.
+- A monitor SHOULD ignore a commit whose `rev` is further in the future than a tolerance of
+  its choosing, as [ATPROTO] recommends. Readers do not check this themselves
+  (Section 6.2).
 - Initiators resolve through monitors, so a substitution an initiator could act on is in
   some monitor's state. An owner SHOULD watch its own records, and its authority's record
   for it, through its monitors.
 - A monitor is a natural place for a transparency log.
+
+**Replaced KeyPackages.** A recipient can open a Welcome after its initiator has replaced
+the KeyPackage it names. A monitor SHOULD therefore keep each KeyPackage record, with its
+repository proof, for one day plus the absence horizon (Section 10.6), 91 days, after it
+sees the record replaced or deleted, and serve it by its SlimKeyPackageRef. That is how late
+a recipient can need the record. The initiator may replace its KeyPackage as soon as it has
+founded the session; it delivers the Welcome at most one day later (Section 6.1.3); and the
+recipient's relay keeps the Welcome for the absence horizon from then. The recipient keeps a
+replaced KeyPackage's private keys as long, for the same reason. A monitor SHOULD NOT serve
+the record by its reference for longer, whatever history it keeps, since a removed device
+can use it for as long as it is served (Section 14.9).
 
 A monitor verifies each record's repository proof (Section 6.2) before it stores it, and
 serves the proof with the record; its check does not replace the reader's. It therefore
@@ -901,11 +967,13 @@ of its DID is a valid message of the cohort's conversation.
 This section states what this protocol requires of a session scheme: its credentials,
 validity rules, inspection and pooling. The mechanics of the schemes themselves (group
 creation, the commit discipline, leaf copying, PSK import, retention and recovery) are
-specified by a companion sending-groups specification, not yet drafted. The `[Open]`
-markers below that name a scheme's mechanics are deferred to it.
+specified by companion documents: [ONE2ONE] for 1:1 sessions, and a sending-groups
+specification, not yet drafted. The `[Open]` markers below that name a scheme's mechanics
+are deferred to them.
 
-[Open, deferred to the sending-groups specification: how a session's MLS groups carry the
-cohort, whether by `group_id` construction or an extension.]
+A 1:1 session's `group_id` commits to its cohort (Section 8.1). [Open, deferred to the
+sending-groups specification: how a bundle's MLS groups carry the cohort, whether by
+`group_id` construction or an extension.]
 
 **Welcome replay.** The last-resort KeyPackage is used by every initiator, so a captured
 Welcome to it can be sent again. A recipient MUST record, per KeyPackage it still holds,
@@ -923,7 +991,7 @@ members take turns making commits with an UpdatePath.
 - A leaf keeps its KeyPackage's `prejoin` credential, byte-identical, when a commit
   changes its leaf key. The new leaf key is bound by the framing signature under the leaf's
   current key ([SLIM] Section 9.4), so the credential certifies the leaf's chain root: the
-  key the leaf held at epoch 0. A first commit carries no new credential.
+  key the leaf held when it entered the group. A first commit carries no new credential.
 - A member that takes up a new identity key presents a new `2p_mls(group_id)` credential,
   which certifies the leaf's new key directly (Section 11.2). Any change of credential
   certifies the leaf's key directly; only an unchanged credential is carried by the chain.
@@ -935,21 +1003,46 @@ members take turns making commits with an UpdatePath.
   it.
 - A member commits only in its turn, so it cannot rotate while the peer is silent; the
   remedy is a new session.
+- Application messages are not signed, a departure from [SLIM] Section 9.2. Only the two
+  members can derive an epoch's keys, so a message that a member did not send came from
+  its peer. Section 14.10 gives the cost.
 
 Before a member's first commit, a holder of its KeyPackage private keys who lacks its
 identity key can make that first commit onto a key of its own. Taking up a new identity key
 is the remedy.
 
-The Welcome uses the encrypted GroupInfo of [SLIM] and is header-encrypted to the HPKE
-init key of the recipient's KeyPackage, so that only the recipient can inspect it. It
-carries founder-supplied data, the introduction (Section 8.6), which the recipient reads
-during inspection. Nothing else goes to the recipient before it
-accepts.
+[ONE2ONE] specifies the scheme. Where the two differ, this document prevails.
 
-[Open: how `group_id` commits to the roster; the turn rule and its recovery; the encoding
-of the header encryption and how the founder-supplied data is carried; the initiator's
-leaf context at creation, and whether the recipient's `prejoin` leaf may send application
-messages before its first commit. Deferred to the sending-groups specification.]
+This document relies on these parts of [ONE2ONE]:
+
+- The initiator creates the group with the leaf of its own published KeyPackage, and its
+  Add commit carries no UpdatePath, so both leaves start in the `prejoin` context with
+  their KeyPackage keys.
+- `group_id` is derived from a fresh seed and the SlimKeyPackageRefs of both members'
+  KeyPackages, initiator first. Each KeyPackage's leaf credential names its member's
+  IdentityDescriptorRef, so `group_id` commits to the roster. The recipient recomputes it
+  during inspection.
+- The Welcome is sealed whole to the HPKE init key of the recipient's KeyPackage, so that
+  only the recipient can inspect it. Its `application_data` is the encoded introduction
+  (Section 8.6), which the recipient reads during inspection. Nothing else goes to the
+  recipient before it accepts.
+- After the one Add, no commit carries a proposal.
+
+**The initiator's KeyPackage.** The Welcome names it only by reference, and the recipient
+obtains it from the key directory, if need be after it was replaced. The recipient MUST NOT
+accept the Welcome unless the KeyPackage's record passes the checks of Section 6.2, under
+the initiator's current descriptor. It reads the initiator's key record again when it
+accepts, and checks the KeyPackage record it kept under the descriptor it then finds.
+
+An initiator that takes up a new identity key SHOULD found again, with its new KeyPackage,
+each session that the recipient has not answered, since the recipient will refuse the
+earlier Welcome. Frames sent in the earlier session may not reach the recipient. Those that
+do not are judged lost once the recipient acknowledges a later frame, and only the user
+re-sends them (Section 9.3).
+
+[Open, deferred to [ONE2ONE]: which member commits first, and recovery when a turn is
+lost; whether the recipient's `prejoin` leaf may send application messages before its
+first commit.]
 
 ### 8.2. Sending Groups
 
@@ -1022,7 +1115,7 @@ LeafCredential = {
 
 Context = [1, bstr]     ; 2p_mls: group_id of a 1:1 session
         / [2, bstr]     ; bundle: bundle_id of a bundle
-        / [3, bstr]     ; prejoin: the topic, or empty
+        / [3, h'']      ; prejoin: empty until a topic is defined
 ```
 
 ```
@@ -1034,8 +1127,22 @@ sig = Sign(sk, "comm-protocol/leaf-credential/1";
 There is exactly one signed credential per (identity key, context, leaf key); re-signing
 would change the SlimMLS `CredentialRef`. The credential carries no time.
 
-[Open: the CredentialType values (from the MLS private-use range); the TLS framing of the
-CBOR inside `Credential`; what a `prejoin` topic names.]
+The CredentialType of suite `s` is `0xF000 + s` for suites up to `0x0FFF`, so `0xF001` for
+suite 1. Suite 0 has none, since its descriptors never appear on a leaf (Section 4). The
+body of the MLS `Credential` is the encoded LeafCredential in one variable-length vector,
+as a `basic` credential carries its identity ([RFC9420] Section 5.3):
+
+```
+struct {
+    CredentialType credential_type;     /* 0xF000 + suite */
+    opaque leaf_credential<V>;          /* LeafCredential, deterministic CBOR */
+} Credential;
+```
+
+[Editor's note: the CredentialType values are from the MLS private-use range and are
+provisional.]
+
+[Open: what a `prejoin` topic names.]
 
 A commit that presents a new descriptor does not carry it. Its key record is published
 first (Section 11.2), and members resolve the IdentityDescriptorRef from it; a member that
@@ -1053,12 +1160,15 @@ cannot yet resolve it holds the commit and fetches the record again.
 4. `sig_alg` and the signed leaf key are the leaf's or, in a 1:1 session, those of the
    leaf's chain root (Section 8.1).
 5. The context is this session's (`2p_mls` with its `group_id`, or `bundle` with its
-   `bundle_id`), or `prejoin` on a leaf whose credential has never been replaced.
+   `bundle_id`), or `prejoin` on a leaf whose credential has never been replaced. A
+   `prejoin` value other than the empty byte string is invalid until a topic is defined.
 6. No two leaves share a `(claim_tag, subject)`. An Add that would create a second is
    invalid.
-7. At epoch 0, each leaf's key is the key its credential signs. In a 1:1 session, a
-   commit's leaf key is not a published KeyPackage key, nor a key that leaf has held
-   before.
+7. When a leaf enters the group, its key is the key its credential signs. In a 1:1
+   session, a member's first commit with an UpdatePath changes its leaf key, and a later
+   commit may keep it. A commit that changes the key moves to one that leaf has not held
+   before. A member MUST NOT move its leaf to a key it has published in a KeyPackage; the
+   other member cannot check this.
 
 **Replacing a leaf.** A new credential for an existing leaf MUST:
 
@@ -1089,11 +1199,12 @@ recoveries each add one. They form a pool, handled in the manner of Sesame [SESA
   descriptor for that DID nor a proven predecessor of it is not used to send.
 - Inactive sessions are kept for in-flight messages for a while, then dropped.
 
-**Converging on one active session.** When a member receives a message whose `seq`
-(Section 9.2) is higher than any it has seen from that sender's lineage, the session that
-carried it becomes the member's active session. A held-back message carries a lower `seq`,
-so it can delay a switch but never reverse one. Before it has received any message in the
-cohort, a member sends on the session that completed most recently. In a 1:1 cohort the
+**Converging on one active session.** When a member takes into its current view of a
+sender's stream (Section 9.2) a message whose `seq` is higher than any there, the session
+that carried it becomes the member's active session. A held-back message carries a lower
+`seq`, so it can delay a switch but never reverse one that a later message made. A session
+also becomes a member's active session when the member founds or accepts it, whatever `seq`
+it has seen, so that a new session is always a way out of an old one. In a 1:1 cohort the
 two members converge on the session the peer last used; in a larger cohort, on the session
 of whoever spoke last.
 
@@ -1163,7 +1274,7 @@ CohortEnvelope = {
   ? 3 => bstr .cbor Content     ; content
   ? 4 => bstr .size 16         ; thread: absent for the cohort's default thread
   ? 5 => { + uint => Supply }   ; grants: by member index, Grants (Section 10.1)
-  ? 6 => bstr .size 32          ; standingGrant: the sender's replacement standing grant (Section 10.4)
+  ? 6 => bstr .size 32          ; standingGrant: the sender's first or replacement standing grant (Section 10.4)
   * int => any                        ; unknown keys, ignored
 }
 
@@ -1199,8 +1310,9 @@ running low (Section 10.1). A receiver ignores an entry for any index other than
 Every member can read every member's entries, so a dishonest member could spend another's
 grants; grants only admit messages, so this is accepted.
 
-**Standing grant.** `standingGrant` carries a replacement for the sender's standing grant
-in this cohort. The sender includes it in every frame it sends until every member's
+**Standing grant.** `standingGrant` carries the sender's standing grant in this cohort:
+its first, unless every member has joined a session whose Introduction carried it, or a
+replacement. The sender includes it in every frame it sends until every member's
 acknowledgement covers a frame that carried it (Section 10.4).
 
 **Thread.** `thread` names a conversation among the cohort. It labels the frame and does
@@ -1219,15 +1331,24 @@ thread; no coordination is needed.
 lineage `L_S`, a receiver:
 
 1. Decodes the CohortEnvelope, ignoring unknown keys. On failure it discards the frame.
-2. If `seq` has already been received in stream `(C, L_S)`, drops the frame.
-3. Records `seq` in its view of stream `(C, L_S)`.
-4. Processes `acks` by Section 9.3.
-5. Keeps `content` as the bytes received. A failure to parse Content never fails the
+2. Records `seq` in its current view of stream `(C, L_S)`. It keeps the frame even if that
+   `seq` is already recorded: MLS rejects a replay (Section 14.7), and a frame with a wrong
+   `seq` must not displace the real one.
+3. Processes `acks` by Section 9.3.
+4. Keeps `content` as the bytes received. A failure to parse Content never fails the
    envelope.
 
-When a peer's lineage changes and the receiver accepts the change, the receiver closes
-the old stream, counts its holes as lost, and resets its acknowledgement view of that
-peer.
+When a peer's identity key changes discontinuously and the receiver accepts the change, the
+receiver closes the old stream, counts its holes as lost, and starts a new view of that
+peer's stream. If the new descriptor claims the same lineage, the sender may not know that
+this receiver judged the change discontinuous, and continues its numbering. The receiver
+then opens a new, empty view of stream `(C, L_S)`, which takes frames only from sessions
+formed with the new descriptor or a later one, whatever `seq` they start at, and never from
+an old session whose seat moved to it. Whether to show a frame that arrives on such a
+session is the application's to decide. The new view holds nothing below the first `seq` it
+receives. In its acknowledgements (Section 9.3) the receiver marks every such frame within
+the window as missing, so that it confirms nothing it took only under the earlier
+descriptor.
 
 ### 9.3. Acknowledgement and Confirmation
 
@@ -1240,7 +1361,7 @@ trimmed, and an absent bitmap means none is missing. At most 128 bytes, so the w
 is 1024 frames.
 
 Bit `i` of the bitmap is bit `i mod 8` of byte `i div 8`, counting from the most
-significant bit. [Editor's note: this bit order is an editorial choice, not yet confirmed.]
+significant bit.
 
 **Sender procedure.**
 
@@ -1258,18 +1379,19 @@ significant bit. [Editor's note: this bit order is an editorial choice, not yet 
    sent with `high − W ≤ f.seq ≤ high`, where `W` is the window the bitmap covers:
    1. It uses the entry for `f` only if `f` was carried by a session in which `S` is
       seated under `L_S`. Marks from any other lineage of `S`'s DID, including a new
-      lineage that joined the stream after `f` was sent, are ignored for `f`.
+      lineage that joined the stream after `f` was sent, are ignored for `f`. So is an
+      entry that arrives after `f` was closed (below).
    2. If the entry does not mark `f` missing, `f` is **confirmed** for `S`. Confirmation
       is sticky: a later missing mark for a confirmed frame is ignored.
    3. If the entry marks `f` missing and `f` is not confirmed for `S`, `f` is **lost**
       for `S`.
-3. Treats as lost for `S` any frame with `f.seq < high − W` not already confirmed for `S`.
-   Step 2 never confirms such a frame.
-4. MAY use entries about other members to detect gaps in their streams.
+3. MAY use entries about other members to detect gaps in their streams.
 
-A member that never acknowledges never causes a frame to be judged lost. Frames sent to a
-lineage that has since closed are closed when the change is accepted, and are never sent
-again to its successor.
+Only an explicit missing mark makes a frame lost. A frame below the window, or one sent to a
+member that never acknowledges, stays unconfirmed. Frames sent to a lineage that has since
+closed, or to a descriptor whose change this member judged discontinuous, are closed when
+the change is accepted: whether they were confirmed or lost no longer changes, and they are
+never sent again to its successor.
 
 **Repair.** A lost frame is shown to the user as not delivered. A client MUST NOT re-send
 content automatically. If the user re-sends, the repair is an ordinary frame whose Content
@@ -1353,7 +1475,7 @@ Every Content writes one slot's full current state:
 | Send | a first instance, no `replaces` |
 | Reply | a first instance with `inReplyTo` |
 | Edit | the new body, with `replaces` |
-| React | `inReplyTo` the target, disposition 2, `content` one reaction in UTF-8 |
+| React | `inReplyTo` the target, type 1, disposition 2, `content` one reaction in UTF-8 |
 | Remove a reaction | as React, with `content` a zero-length byte string |
 | Repair | the slot's current state again, with `replaces` for a message |
 
@@ -1378,7 +1500,11 @@ Every Content writes one slot's full current state:
 **Lineage order.** The lineages of one DID are ordered by publication: a lineage is newer
 than another if the key record that first carries it comes at a later revision of the
 DID's repository. Every receiver that sees the same repository history computes the same
-order.
+order. A reader takes it from its pin (Section 6.2): the lineages it has seen superseded,
+in order, then the current one.
+
+A stream view reopened under the same lineage (Section 9.2) counts as newer than the view
+it replaces.
 
 A DID has one reaction per message: a reaction slot holds one reaction. Several would need
 a set encoding.
@@ -1391,7 +1517,7 @@ multipart bodies (a message has one Body with at most one attachment), MIMI topi
 
 ```cddl
 Attachment = {
-  1 => bstr             ; sealHeader: salt ‖ commitment of the sealed container
+  1 => bstr             ; sealHeader: salt ‖ commitment ‖ keyed snapshot of the sealed container
   2 => bstr             ; ciphertextDigest: storage name and fetch check
   3 => bstr             ; plaintextDigest: content claim; the container's AAD
   4 => uint             ; plaintextLength: cap before fetching; segment geometry
@@ -1411,13 +1537,19 @@ AudioParams = {
   derived from the session's secrets, so an attachment can be referenced again,
   forwarded, or re-sent in a new epoch without being sealed or uploaded again. A frame
   carries at most one attachment.
-- **Sealing.** The blob is sealed under SEAL's write-once random-access profile [RAAE]
-  [SEAL] in 65536-byte segments, keyed by `cek`. The profile is fixed by this document
-  and never named on the wire.
+- **Sealing.** The blob is sealed under SEAL-attachment ([SEAL] Section 7, over [RAAE]),
+  SEAL's scheme for write-once content whose segments are checked one at a time, with
+  AES-256-GCM and HKDF-SHA-256. It has 65536-byte segments and is keyed by `cek`. The
+  scheme is fixed by this document and never named on the wire.
+- **Digests.** `ciphertextDigest`, `plaintextDigest` and the digests in `checkpoints` are
+  the 32-byte `LH` of [RAAE] Section 4.3 under that cipher suite: HMAC-SHA-256 with the key
+  `utf8("raAE-LP-v1")`, over the whole sealed blob, the whole plaintext and the plaintext
+  prefix. They are [RAAE]'s hash, not hashes of Section 4.1.
 - **Checking.** Every member who decrypts the frame knows `cek`, so any of them could seal
-  a different object under it. A receiver therefore checks each segment against the
-  commitment in `sealHeader`, which the signed frame carries, never against anything
-  stored with the blob.
+  a different object under it. A receiver therefore checks each segment against the keyed
+  snapshot in `sealHeader`, which the authenticated frame carries, never against a snapshot
+  stored with the blob. The commitment alone is not enough: it binds the key and the
+  parameters, not the content.
 - **Storage.** The sealed blob is stored in the recipient's mailbox under
   `ciphertextDigest`. A receiver refuses to fetch more than `plaintextLength` implies,
   checks the fetched blob against `ciphertextDigest`, and keeps `cek` with the transcript
@@ -1426,7 +1558,7 @@ AudioParams = {
   sealed blob until the frame is acknowledged, and uploads the same bytes again only if
   the recipient's copy is gone; it never seals again.
 
-[Open: the hash of `ciphertextDigest` and `plaintextDigest`, if not the SEAL profile's.]
+[Open: the serialization details that [SEAL] Section 4 leaves to the consuming protocol.]
 
 ## 10. Transport and Addressing
 
@@ -1530,7 +1662,10 @@ A Welcome is delivered by one of two ways in:
 A recipient's relay keeps an authenticated mailbox for each sender DID, admitted by the
 recipient's contact-policy records (Section 6.1.4). A delivery to it is authenticated by a
 signature under the sender's current identity key, as the sender's key record names it
-(Section 6.2), so the relay learns the sender's DID.
+(Section 6.2), so the relay learns the sender's DID. The relay specification, which calls
+this delivery a pair put, defines the signature and its input, so Section 13.4 has no label
+for it. It MUST NOT use the ML-DSA context string `comm-protocol/1` (Section 4.1), so that
+it can't be taken for a signature this document defines.
 
 - The sender finds the relay from the recipient's KeyPackage record's `relay`
   (Section 6.1.3).
@@ -1550,8 +1685,9 @@ session without the DID mailbox.
   the issuer's KeyPackage record names, then proceeds as with a grant. A change of relay
   therefore carries every standing grant with it; the issuer registers its standing grants
   at a new relay before naming it.
-- Each member issues one standing grant per cohort and sends it in the Introduction
-  (Section 8.6), as `standingGrant`.
+- Each member issues one standing grant per cohort and sends it as `standingGrant`: a
+  founder in the Introduction (Section 8.6), and any member in the cohort envelope
+  (Section 9.2) while another member may not hold it.
 - An issuer SHOULD register standing grants in batches, ahead of need and at randomized
   times, and take one from that pool when it starts or accepts a session. Registering one
   just after a DID-mailbox delivery would let the relay tie the standing grant, and every
@@ -1607,8 +1743,9 @@ A user rotates at three tiers:
 
 - **Identity key.** A succession (Section 5.2) replaces the identity key and changes the
   user's IdentityDescriptorRef in every context.
-- **Leaf.** Each context has its own leaf and signing key (Section 8.4). A leaf rotates
-  by a commit in that context, without changing the identity key.
+- **Leaf.** Each session has its own leaf, with its own signing key once the leaf has
+  changed the key it joined with (Section 8.1). A leaf rotates by a commit in that session,
+  without changing the identity key.
 - **Encryption keys.** HPKE keys change with every commit, as MLS provides.
 
 The published KeyPackage (Section 6.1.3) is replaced on its own schedule.
@@ -1726,13 +1863,14 @@ The ML-DSA context string is `comm-protocol/1`.
 |---|---|---|
 | 1 | `2p_mls` | `group_id` |
 | 2 | `bundle` | `bundle_id` |
-| 3 | `prejoin` | topic, or empty |
+| 3 | `prejoin` | empty until a topic is defined |
 
 ### 13.6. MLS Registrations
 
-One CredentialType per protocol suite for the LeafCredential, and a LeafNode extension type
-for client properties, taken from the MLS private-use range. [Open:
-the values.]
+One CredentialType per protocol suite for the LeafCredential, `0xF000 + suite`
+(Section 8.4, provisional), and a LeafNode extension type for client properties, both
+taken from the MLS private-use range. [Open: the extension type's value, and the encoding
+of the client properties.]
 
 ## 14. Security Considerations
 
@@ -1754,8 +1892,8 @@ and the remedy is a new session.
 
 An IdentityDescriptor's `lineage` and `depth` are claims by its own key; only succession
 proofs tie it to the lineage. Outside a session, two descriptors that share a lineage id
-with no proofs between them prove nothing, which is why a discontinuous change starts a
-new stream (Section 5.3).
+with no proofs between them prove nothing, which is why a discontinuous change never
+continues the old stream (Section 5.3).
 
 ### 14.2. The PDS and First Contact
 
@@ -1769,7 +1907,20 @@ the latest key record. The protocol bounds this rather than preventing it:
   gets a new session, and receives no secrets from the old one;
 - at first contact the reader has no pin, so whom it encrypts to rests on the classical
   binding. First-contact confidentiality is bounded by the PDS and the DID method;
+- the pinned `rev` is the repository's own claim, which a far-future value can abuse
+  (below);
 - key monitors make a substitution visible to the owner.
+
+**A far-future `rev`.** Relays and monitors are expected to ignore a commit whose `rev` is
+far in the future ([ATPROTO], Section 6.4). A reader that accepts one all the same, forged
+with the repository key or left behind when the repository was restored, then sees every
+honest new lineage as stale. Changes within the pinned lineage still pass. The application
+can accept the new lineage as a discontinuous change (Section 6.2), which also resets the
+pinned `rev`; until it does, the DID has no usable binding. The cost is that a truly stale
+record can be accepted the same way, so the application should show that the record looks
+stale. A lineage already seen superseded is always refused: if the far-future commit carried
+an attacker's identity key and the reader accepted it, the owner recovers with a new
+lineage, as after any forged change.
 
 Contact policy and the Bluesky follow graph rest on the repository signature only. A
 malicious PDS can open or close an inbox by forging them. They feed accept decisions,
@@ -1800,10 +1951,13 @@ by that key (Section 5.2).
 A monitor can deny service, replay old content and split its view. It cannot forge an
 identity-key signature, and, because readers verify each record's repository proof
 (Section 6.2), it cannot serve a record the DID's repository never held. Readers pin
-counters, depth, version and suite, so a replayed record is refused by any reader that has
-seen a newer one. A reader with no pin depends on its monitors' honesty, and different
-monitors may hold different views. A transparency log would bound split views; this
-document does not define one.
+counters, depth, version, suite and repository revision, so a replayed record is refused
+by any reader that has seen a newer one. A replaced KeyPackage record is the exception, and
+serves only to check a Welcome (Section 6.2). The commit that proves it may be signed by an
+earlier repository signing key; a holder of that key still cannot forge the identity-key
+signature on the record. A reader with no pin depends on its monitors'
+honesty, and different monitors may hold different views. A transparency log would bound
+split views; this document does not define one.
 
 ### 14.4. The Key Change Authority
 
@@ -1855,7 +2009,9 @@ sent again; Section 8 requires the recipient to discard repeats, by `group_id` f
 by `bundle_id` for bundles. Replacing the KeyPackage bounds how many Welcomes share one
 init key.
 
-Within a session, MLS binds messages to their epoch, and a duplicate `seq` is dropped.
+Within a session, MLS binds messages to their epoch and deletes each message key once it is
+used ([RFC9420] Section 9.2), so a replayed message does not decrypt. A frame is sent in one
+session only, so `seq` plays no part in rejecting replays.
 
 ### 14.8. Repair
 
@@ -1868,6 +2024,27 @@ are never re-sent to a new lineage of the peer.
 A removed device keeps what it held until every context rotates and its access at the PDS
 is revoked. In a bundle, removal completes only as each group takes up the rotated leaf.
 In a 1:1 session, a member can rotate only in its turn.
+
+A removed device also keeps the leaf keys of the KeyPackage that was current when it was
+removed, and any grants it held. A Welcome it signs with those keys names a KeyPackage that
+was once the user's own, and monitors are asked to serve it for 91 days after it was
+replaced, and no longer (Section 6.4). Grants and standing grants authenticate nothing, so
+they do not stop the device; a DID mailbox does, unless the device can sign under the
+user's current identity key (Section 10.3).
+
+If the user made a succession on removal, the KeyPackage names an earlier descriptor, and a
+recipient that has read the new key record refuses the Welcome (Section 6.2). If the user
+replaced only the KeyPackage, the device can go on founding 1:1 sessions as the user until
+monitors stop serving the old one. The window does not bound bundles: a device that still
+holds the user's current identity key can found one with nothing else (Section 8.2).
+
+Such a session does not end by itself, and the user does not see it. It joins the pool of
+the user's cohort with that recipient (Section 8.5): accepting it makes it the recipient's
+active session, and a frame in it with a `seq` above the user's keeps it so. The recipient's
+later messages in the existing conversation then go to the device alone. A later succession
+leaves its seat on the earlier descriptor, which an application can show as pending (Section
+5.3), but does not close it. Section 11.3 therefore calls for a succession, not only a new
+KeyPackage, when a device is no longer trusted.
 
 A removed device also keeps any credential it held for fetching from the user's relay,
 with which it can read the metadata of deliveries and drain entries before the user's
@@ -1883,7 +2060,9 @@ protocol limits both in these places:
 - **First contact.** A Welcome is encrypted to the init key of the recipient's last-resort
   KeyPackage, which is long-lived. Until the old private keys are deleted
   (Section 6.1.3), a compromise of the recipient's device exposes every Welcome sent to
-  that KeyPackage, and so the first epoch of every session founded from it.
+  that KeyPackage, and so the first epoch of every session founded from it. In a 1:1
+  session, until a member's first commit with an UpdatePath, the peer's commits are
+  encrypted to the leaf key of that member's KeyPackage, with the same exposure.
 - **A silent 1:1 peer.** A member commits only in its turn, and no frame is sent without
   user content (Section 9.1), so a compromised member's session heals only once both
   members have sent. A peer that stays silent blocks healing; the remedy is a new
@@ -1893,12 +2072,28 @@ protocol limits both in these places:
   nothing limits how long a sender takes.
 - **Device removal.** A removed device keeps what it held until each context rotates
   (Section 14.9).
+- **Unsigned 1:1 application messages.** The epoch's keys alone authenticate a 1:1
+  application message (Section 8.1), so whoever holds an epoch's secrets can send frames in
+  it as either member. A forged frame carries more than content: acknowledgements that mark
+  lost messages delivered, grants and a standing grant that redirect or cut off replies
+  (Section 10.1), and a `seq` that moves the receiver's active session (Section 8.5). With
+  signed messages, a holder of one member's state could send only as that member. The
+  exposure lasts until the session heals, though what was forged can have effects after that
+  (next item), and a session no longer used to send never does: it stays forgeable until it
+  is dropped. Neither member can prove to a third party what the other sent.
+- **A forged `seq`.** Its effects outlast healing, but do not stop messages arriving. If it
+  is far above the sender's own, the receiver's acknowledgements stop covering what the
+  sender sends, so delivered status is wrong or stops until the sender starts a new lineage.
+  Only a new session then moves the receiver's active session (Section 8.5). A forged write
+  to an existing slot also outranks the sender's later writes to it (Section 9.4), so those
+  are not shown.
 
 Grants and standing grants (Section 10) have neither property by design. They only admit
 messages to a mailbox and forge nothing. A removed device keeps those it holds, and can
 still get messages admitted to their issuers' mailboxes until they expire, at most 30
 days after minting, or for a standing grant until replaced. A Welcome it sends fails to
-seat its owner's current identity key.
+seat its owner's current identity key if the owner has made a succession since; otherwise
+Section 14.9 applies.
 
 ### 14.11. Unresolvable References
 
@@ -1910,8 +2105,8 @@ service, not a forgery.
 
 A member bounds the stall in two steps:
 
-1. After a wait of the application's choosing, it SHOULD start a repair, a new session
-   through the standing grant (Section 14.8), and keeps holding the message meanwhile.
+1. After a wait of the application's choosing, it SHOULD start a new session through the
+   standing grant (Section 10.4), and keeps holding the message meanwhile.
 2. Once the absence horizon (Section 10.6) has passed since it received the message, it
    discards whatever it still holds; nothing delivered is retained longer.
 
@@ -1931,7 +2126,8 @@ group's required capabilities (Section 8.4).
   anyway.
 - **The authority's records** show which DIDs it serves and when they change keys.
 - **Key monitors** learn every DID a user looks up, including those it is about to
-  contact.
+  contact. A lookup of a replaced KeyPackage also shows that the user holds a Welcome from
+  its owner.
 - **The relay** learns the DID it serves, the grants and standing grants registered and
   when, the sender DID on DID-mailbox deliveries, and the size, time and network address
   of each delivery. It does not learn the sender of a grant delivery except by network
@@ -1940,8 +2136,10 @@ group's required capabilities (Section 8.4).
   reveals nothing beyond when the grant was registered; batch minting (Sections 10.1,
   10.4) keeps registration times from revealing which delivery they answer.
 - **Peers** see a user's IdentityDescriptorRef in every context, which links contexts for
-  them by design. Leaf keys and credentials differ per context. The published KeyPackage
-  is shared by every initiator until replaced.
+  them by design. The published KeyPackage is shared by every initiator until replaced,
+  and a 1:1 leaf keeps its KeyPackage's credential (Section 8.1), so the 1:1 sessions
+  joined through one KeyPackage present the same credential. Leaf keys differ per session
+  once each leaf has changed the key it joined with.
 - **Rotation.** Successions of identity keys are visible to every peer and in the
   repository. The burst of rotations after a device removal is visible by timing.
 - **A member who reads but never writes** sends no grants. Its peers reach it through its
@@ -1972,21 +2170,24 @@ group's required capabilities (Section 8.4).
 - [MLSPQ] draft-ietf-mls-pq-ciphersuites-08.
 - [SLIM] draft-robert-mls-slim-01.
 - [DMLS] draft-xue-distributed-mls-02.
+- [ONE2ONE] One-to-one sessions,
+  https://github.com/germ-network/mls-sessions/blob/278b3fe/docs/02-one-to-one.md.
 - [MIMI] draft-ietf-mimi-content-10.
 - [RAAE] draft-sullivan-cfrg-raae-04.
 - [SEAL] draft-sullivan-seal-concrete-01.
 - [ATPROTO] AT Protocol specifications (DIDs, repositories, lexicons, and
   `com.atproto.repo.applyWrites`), https://atproto.com/specs, as published on
   2026-12-18.
+- [ACP] The predecessor protocol,
+  https://github.com/germ-network/autonomous-comm-protocol/tree/487ec68.
+- [PMR] Personal Messaging Relay,
+  https://github.com/germ-network/atproto-pmr/tree/33e7329/spec.
 
 ### 16.2. Informative References
 
-- [ACP] The predecessor protocol,
-  https://github.com/germ-network/autonomous-comm-protocol.
 - [SESAME] Signal, The Sesame Algorithm,
   https://signal.org/docs/specifications/sesame/.
 - [VC] draft-ietf-mls-virtual-clients-02.
-- [PMR] Personal Messaging Relay, https://github.com/germ-network/atproto-pmr.
 
 ## Appendix A. Lexicons
 
