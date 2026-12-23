@@ -22,7 +22,12 @@ struct Attachment: Hashable, Sendable {
 		sealHeader: Data, ciphertextDigest: Data, plaintextDigest: Data,
 		plaintextLength: UInt64, contentKey: Data
 	) {
-		fatalError("not implemented")
+		guard contentKey.count == 32 else { return nil }
+		self.sealHeader = Data(sealHeader)
+		self.ciphertextDigest = Data(ciphertextDigest)
+		self.plaintextDigest = Data(plaintextDigest)
+		self.plaintextLength = plaintextLength
+		self.contentKey = Data(contentKey)
 	}
 }
 
@@ -36,11 +41,33 @@ extension Attachment: Codable {
 	}
 
 	init(from decoder: any Decoder) throws {
-		fatalError("not implemented")
+		let container = try decoder.integerKeyedContainer(keyedBy: CodingKeys.self)
+		func bytes(_ key: CodingKeys) throws -> Data {
+			try container.superDecoder(forKey: key).byteString()
+		}
+		guard
+			let attachment = Self(
+				sealHeader: try bytes(.sealHeader),
+				ciphertextDigest: try bytes(.ciphertextDigest),
+				plaintextDigest: try bytes(.plaintextDigest),
+				plaintextLength: try container.decode(
+					UInt64.self, forKey: .plaintextLength),
+				contentKey: try bytes(.contentKey))
+		else {
+			throw DecodingError.dataCorruptedError(
+				forKey: .contentKey, in: container,
+				debugDescription: "An attachment's key is 32 bytes.")
+		}
+		self = attachment
 	}
 
 	func encode(to encoder: any Encoder) throws {
-		fatalError("not implemented")
+		var container = encoder.container(keyedBy: CodingKeys.self)
+		try container.encode(sealHeader, forKey: .sealHeader)
+		try container.encode(ciphertextDigest, forKey: .ciphertextDigest)
+		try container.encode(plaintextDigest, forKey: .plaintextDigest)
+		try container.encode(plaintextLength, forKey: .plaintextLength)
+		try container.encode(contentKey, forKey: .contentKey)
 	}
 }
 
@@ -50,6 +77,11 @@ struct AudioParams: Hashable, Sendable {
 	struct Checkpoint: Hashable, Sendable {
 		let segment: UInt64
 		let prefixDigest: Data
+
+		init(segment: UInt64, prefixDigest: Data) {
+			self.segment = segment
+			self.prefixDigest = Data(prefixDigest)
+		}
 	}
 
 	/// How long the audio plays, as a hint.
@@ -70,21 +102,33 @@ extension AudioParams: Codable {
 	}
 
 	init(from decoder: any Decoder) throws {
-		fatalError("not implemented")
+		let container = try decoder.integerKeyedContainer(keyedBy: CodingKeys.self)
+		durationMs = try container.decode(UInt64.self, forKey: .durationMs)
+		checkpoints =
+			try container.decodeOptional([Checkpoint].self, forKey: .checkpoints) ?? []
 	}
 
 	func encode(to encoder: any Encoder) throws {
-		fatalError("not implemented")
+		var container = encoder.container(keyedBy: CodingKeys.self)
+		try container.encode(durationMs, forKey: .durationMs)
+		if !checkpoints.isEmpty {
+			try container.encode(checkpoints, forKey: .checkpoints)
+		}
 	}
 }
 
 /// Encodes as `[segment, prefixDigest]`.
 extension AudioParams.Checkpoint: Codable {
 	init(from decoder: any Decoder) throws {
-		fatalError("not implemented")
+		var container = try decoder.arrayContainer(count: 2)
+		self.init(
+			segment: try container.decode(UInt64.self),
+			prefixDigest: try container.superDecoder().byteString())
 	}
 
 	func encode(to encoder: any Encoder) throws {
-		fatalError("not implemented")
+		var container = encoder.unkeyedContainer()
+		try container.encode(segment)
+		try container.encode(prefixDigest)
 	}
 }

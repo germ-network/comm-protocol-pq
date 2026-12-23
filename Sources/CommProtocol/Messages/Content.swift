@@ -24,7 +24,13 @@ struct Content: Hashable, Sendable {
 		salt: Data, sentAt: UInt64, body: Body, inReplyTo: MessageRef? = nil,
 		replaces: MessageRef? = nil, fallback: String? = nil
 	) {
-		fatalError("not implemented")
+		guard salt.count == 16 else { return nil }
+		self.salt = Data(salt)
+		self.sentAt = sentAt
+		self.body = body
+		self.inReplyTo = inReplyTo
+		self.replaces = replaces
+		self.fallback = fallback
 	}
 }
 
@@ -41,11 +47,34 @@ extension Content: Codable {
 	}
 
 	init(from decoder: any Decoder) throws {
-		fatalError("not implemented")
+		let container = try decoder.integerKeyedContainer(keyedBy: CodingKeys.self)
+		guard
+			let content = Self(
+				salt: try container.superDecoder(forKey: .salt).byteString(),
+				sentAt: try container.decode(UInt64.self, forKey: .sentAt),
+				body: try container.decode(Body.self, forKey: .body),
+				inReplyTo: try container.decodeOptional(
+					MessageRef.self, forKey: .inReplyTo),
+				replaces: try container.decodeOptional(
+					MessageRef.self, forKey: .replaces),
+				fallback: try container.decodeOptional(
+					String.self, forKey: .fallback))
+		else {
+			throw DecodingError.dataCorruptedError(
+				forKey: .salt, in: container,
+				debugDescription: "A salt is 16 bytes.")
+		}
+		self = content
 	}
 
 	func encode(to encoder: any Encoder) throws {
-		fatalError("not implemented")
+		var container = encoder.container(keyedBy: CodingKeys.self)
+		try container.encode(salt, forKey: .salt)
+		try container.encode(sentAt, forKey: .sentAt)
+		try container.encode(body, forKey: .body)
+		try container.encodeIfPresent(inReplyTo, forKey: .inReplyTo)
+		try container.encodeIfPresent(replaces, forKey: .replaces)
+		try container.encodeIfPresent(fallback, forKey: .fallback)
 	}
 }
 
@@ -90,10 +119,54 @@ extension Body: Codable {
 	}
 
 	init(from decoder: any Decoder) throws {
-		fatalError("not implemented")
+		let container = try decoder.integerKeyedContainer(keyedBy: CodingKeys.self)
+		// Every key is read whatever the type, so that receivers that know different types
+		// ignore the same writes.
+		let type = try container.decode(UInt64.self, forKey: .type)
+		let disposition = try container.decode(UInt64.self, forKey: .disposition)
+		let content =
+			container.contains(.content)
+			? try container.superDecoder(forKey: .content).byteString() : nil
+		let external = try container.decodeOptional(Attachment.self, forKey: .external)
+		let params = try container.decodeOptional(AudioParams.self, forKey: .params)
+
+		let text = content.flatMap { String(validating: $0, as: UTF8.self) }
+		media =
+			switch (type, text) {
+			case (1, let text?): .plainText(text)
+			case (2, let text?): .markdown(text)
+			case (3, _):
+				if let external, content == nil {
+					.audio(external, params)
+				} else {
+					throw DecodingError.dataCorrupted(
+						.init(
+							codingPath: decoder.codingPath,
+							debugDescription:
+								"An audio body has an attachment and no content."
+						))
+				}
+			default: .unrenderable(type: type)
+			}
+		self.disposition = Disposition(rawValue: disposition) ?? .render
 	}
 
 	func encode(to encoder: any Encoder) throws {
-		fatalError("not implemented")
+		var container = encoder.container(keyedBy: CodingKeys.self)
+		try container.encode(disposition.rawValue, forKey: .disposition)
+		switch media {
+		case .plainText(let text):
+			try container.encode(UInt64(1), forKey: .type)
+			try container.encode(Data(text.utf8), forKey: .content)
+		case .markdown(let text):
+			try container.encode(UInt64(2), forKey: .type)
+			try container.encode(Data(text.utf8), forKey: .content)
+		case .audio(let external, let params):
+			try container.encode(UInt64(3), forKey: .type)
+			try container.encode(external, forKey: .external)
+			try container.encodeIfPresent(params, forKey: .params)
+		case .unrenderable(let type):
+			try container.encode(type, forKey: .type)
+		}
 	}
 }
