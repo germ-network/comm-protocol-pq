@@ -194,8 +194,21 @@ struct GrantBookSupplyTests {
 	}
 
 	@Test("With a minimum, a member with a full supply is given that many more")
-	func givesMinimum() {
-		Issue.record("unimplemented")
+	func givesMinimum() throws {
+		var (book, pool, given) = suppliedPair()
+		pool.add(grants(101...120))
+		let more = try #require(book.topUp(from: &pool, now: midnight, minimum: 2)[1])
+		#expect(more.grants.count == 2)
+		#expect(book.topUp(from: &pool, now: midnight) == [:])
+
+		// Those given count as supply, beside the ones given before.
+		spend(given[...], in: &book)
+		spend(more.grants[...], in: &book)
+		let refill = try #require(book.topUp(from: &pool, now: midnight, minimum: 2)[1])
+		#expect(refill.grants.count == 8)
+
+		var empty = GrantPool(relay: "a")
+		#expect(book.topUp(from: &empty, now: midnight, minimum: 1) == [:])
 	}
 
 	@Test("A key given is known until its delivery can't be at the relay any more")

@@ -78,8 +78,22 @@ public struct Conversation<Group: SessionGroup>: Codable, Sendable {
 		as own: IdentityDescriptor, with peer: DID, standingGrant: MailboxKey,
 		pin: Pin? = nil
 	) {
-		fatalError("unimplemented")
+		let ownDID = own.claim.did
+		let cohort = Cohort([ownDID, peer])
+		guard peer != ownDID, pin == nil || pin?.descriptor.claim.did == peer,
+			let ownIndex = cohort.index(of: ownDID)
+		else { return nil }
+		self.own = ownDID
+		self.peer = peer
+		self.pin = pin
+		grants = GrantBook(
+			ownIndex: ownIndex, memberCount: UInt64(cohort.members.count),
+			standingGrant: standingGrant)
+		sent = SentStream(ownIndex: ownIndex, lineage: own.lineageID)
 	}
+
+	var cohort: Cohort { Cohort([own, peer]) }
+	var peerIndex: UInt64 { cohort.index(of: peer)! }
 }
 
 /// What the application read from the key directory about a conversation's peer.

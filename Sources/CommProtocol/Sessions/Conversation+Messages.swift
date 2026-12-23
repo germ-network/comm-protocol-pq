@@ -1,3 +1,4 @@
+import Crypto
 import Foundation
 
 extension Conversation {
@@ -10,13 +11,50 @@ extension Conversation {
 	///     message moves the message to it.
 	///   - pool: Tops up the peer's grants. Store it no later than the conversation.
 	/// - Returns: What names the write.
-	/// - Throws: `ConversationError`, or an error of the scheme.
+	/// - Throws: `ConversationError`, an error of the scheme, or one that says why a receiver would
+	///   ignore `content`.
 	@discardableResult
 	public mutating func send(
 		_ content: Content, in thread: ThreadID? = nil, drawingOn pool: inout GrantPool,
 		now: Date
 	) throws -> MessageRef {
-		fatalError("unimplemented")
+		guard let index = sessions.firstIndex(where: { $0.id == activeSessionID }) else {
+			throw ConversationError.noSession
+		}
+		var (next, nextPool) = (self, pool)
+		guard let address = next.grants.takeAddress(for: peerIndex, now: now) else {
+			throw ConversationError.unreachable
+		}
+		let encoded = try StrictCBOR.encode(content)
+		let write = try Write(
+			encoded, by: own, in: cohort, viewOrdinal: ownViewOrdinal,
+			seq: sent.lastSeq + 1, thread: thread)
+		var session = sessions[index].session
+		let (seq, acks) = next.sent.takeNextFrame(
+			writing: write.reference,
+			toSeats: [peerIndex: session.peerSeat.descriptor.lineageID],
+			acknowledging: received)
+		let frame = CohortEnvelope(
+			seq: seq, content: encoded, thread: thread, acks: acks,
+			grants: next.grants.topUp(from: &nextPool, now: now))
+
+		let ownLeaf = session.group.ownLeaf
+		let body = try session.group.protect(StrictCBOR.encode(frame))
+		if session.group.ownLeaf != ownLeaf {
+			let verdict = session.ownSeat.checkCommit(to: session.group.ownLeaf) { _ in
+				nil
+			}
+			guard case .valid(let seat) = verdict else {
+				throw ConversationError.invalidLeaf
+			}
+			session.ownSeat = seat
+		}
+		next.sessions[index].session = session
+		next.messages.apply(write)
+		next.deliveryStates[write.reference] = .sent
+		next.deliveries.append(.message(body, to: address))
+		(self, pool) = (next, nextPool)
+		return write.reference
 	}
 
 	/// Returns what is known of the fate of a write this member sent, or `nil` if it sent none
@@ -41,7 +79,13 @@ extension Conversation {
 	public mutating func receive(
 		_ body: Data, at key: MailboxKey, by scheme: some SessionScheme<Group>, now: Date
 	) {
-		fatalError("unimplemented")
+		discardExpired(now: now)
+		guard takenBodies[Self.digest(of: body)] == nil,
+			!heldBodies.contains(where: { $0.body == body })
+		else { return }
+		if !take(body, now: now) {
+			heldBodies.append(HeldBody(body: body, receivedAt: now))
+		}
 	}
 
 	/// Takes a Welcome that came another way than to a mailbox of this conversation.
@@ -51,7 +95,84 @@ extension Conversation {
 		welcome: Data, through route: WelcomeRoute, by scheme: some SessionScheme<Group>,
 		now: Date
 	) {
-		fatalError("unimplemented")
+		discardExpired(now: now)
+		guard let welcome = scheme.inspect(welcome) else { return }
+		switch route {
+		case .didMailbox(let isAdmitted):
+			hold(welcome, isAdmitted: isAdmitted, bypassingPolicy: false, now: now)
+		case .predecessorGrant:
+			hold(welcome, isAdmitted: true, bypassingPolicy: true, now: now)
+		}
+	}
+
+	private mutating func hold(
+		_ welcome: InspectedWelcome, isAdmitted: Bool, bypassingPolicy: Bool, now: Date
+	) {
+		guard !welcomes.contains(where: { $0.id == welcome.groupID }),
+			welcomeBook.admit(welcome, isAdmitted: isAdmitted)
+		else { return }
+		welcomes.append(
+			PendingWelcome(
+				welcome: welcome, bypassesPolicy: bypassingPolicy, receivedAt: now))
+	}
+
+	private static func digest(of body: Data) -> Data {
+		Data(SHA256.hash(data: body))
+	}
+
+	/// Takes a body in the session that opens it, or returns `false` and changes nothing if it has
+	/// to wait.
+	///
+	/// A body with an invalid commit is discarded, and its session stays as it was.
+	private mutating func take(_ body: Data, now: Date) -> Bool {
+		for index in sessions.indices {
+			var session = sessions[index].session
+			guard let opened = try? session.group.unprotect(body) else { continue }
+			if let leaf = opened.committedLeaf {
+				switch session.peerSeat.checkCommit(
+					to: leaf, resolving: { _ in nil })
+				{
+				case .valid(let seat): session.peerSeat = seat
+				case .invalid:
+					takenBodies[Self.digest(of: body)] = now
+					return true
+				case .unresolved: return false
+				}
+			}
+			sessions[index].session = session
+			takenBodies[Self.digest(of: body)] = now
+			if let frame = opened.frame {
+				takeFrame(frame, in: sessions[index])
+			}
+			return true
+		}
+		return false
+	}
+
+	private mutating func takeFrame(_ encoded: Data, in pooled: PooledSession<Group>) {
+		guard let frame = try? StrictCBOR.decode(CohortEnvelope.self, from: encoded) else {
+			return
+		}
+		let sender = pooled.session.peer
+		guard received.receive(frame.seq, from: sender) != nil else { return }
+		let outcome = sent.apply(
+			frame.acks, from: sender,
+			ownLineage: pooled.session.ownSeat.descriptor.lineageID)
+		for write in outcome.lost.values {
+			deliveryStates[write] = .notDelivered
+		}
+		for write in outcome.confirmed.values {
+			deliveryStates[write] = .delivered
+		}
+		grants.receive(grants: frame.grants, from: peerIndex)
+
+		guard let content = frame.content,
+			let viewOrdinal = received.viewOrdinal(for: sender),
+			let write = try? Write(
+				content, by: peer, in: cohort, viewOrdinal: viewOrdinal,
+				seq: frame.seq, thread: frame.thread)
+		else { return }
+		messages.apply(write)
 	}
 
 	/// Moves one of `doubtfulWrites` to `messages`, where it ranks by the identity key that its
@@ -69,7 +190,7 @@ extension Conversation {
 	/// and call `refresh`. After a wait of the application's choosing, start a new session; the
 	/// messages stay held (spec section 14.11).
 	public var stalledSince: Date? {
-		fatalError("unimplemented")
+		heldBodies.map(\.receivedAt).min()
 	}
 
 	/// Discards what nothing can still need: whatever was held for an absence horizon, the sessions
@@ -78,6 +199,7 @@ extension Conversation {
 	/// Every call that receives or reads records does it too. Call it now and then in a conversation
 	/// where nothing arrives.
 	public mutating func discardExpired(now: Date) {
-		fatalError("unimplemented")
+		let start = now - Retention.absenceHorizon
+		takenBodies = takenBodies.filter { $0.value > start }
 	}
 }

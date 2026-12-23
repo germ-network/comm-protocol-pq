@@ -26,14 +26,51 @@ extension Conversation {
 		with records: PeerRecords, by scheme: some SessionScheme<Group>, now: Date,
 		accepting unproven: KeyRecordReading? = nil
 	) -> KeyRecordReading? {
-		fatalError("unimplemented")
+		read(records, by: scheme, now: now).reading
+	}
+
+	/// Does what `refresh` says. Also returns the KeyPackage to start a session with, if the
+	/// records have one.
+	private mutating func read(
+		_ records: PeerRecords, by scheme: some SessionScheme<Group>, now: Date
+	) -> (reading: KeyRecordReading?, keyPackage: CurrentKeyPackage?) {
+		discardExpired(now: now)
+		var reading = KeyRecordReading(
+			of: peer, from: records.keys, comparedWith: pin,
+			endorsedBy: records.endorsements)
+		let keyPackage = reading?.pinKeyPackage(
+			from: records.keyPackages, validatedBy: scheme)
+		if case .accepted(let accepted) = reading {
+			pin = accepted
+		}
+		keepKeyPackages(of: records, by: scheme)
+		return (reading, keyPackage)
+	}
+
+	/// Adds to each pending Welcome the records that hold the KeyPackage it names.
+	private mutating func keepKeyPackages(
+		of records: PeerRecords, by scheme: some SessionScheme<Group>
+	) {
+		let holders =
+			records.keyPackages.compactMap(ReplacedKeyPackageRecord.init)
+			+ records.replacedKeyPackages
+		for holder in holders where holder.repository == peer {
+			let contents = scheme.validatedContents(
+				of: holder.record.keyPackage, resolvingFrom: holder.record.objects)
+			for index in welcomes.indices
+			where welcomes[index].initiatorKeyPackage == contents?.reference
+				&& !welcomes[index].records.contains(holder)
+			{
+				welcomes[index].records.append(holder)
+			}
+		}
 	}
 
 	// MARK: Forming sessions
 
 	/// Whether this member can't send before it starts a session, or accepts one.
 	public var needsSession: Bool {
-		fatalError("unimplemented")
+		activeSessionID == nil
 	}
 
 	/// Founds a session with the peer's current KeyPackage, which becomes the active one, and adds
@@ -51,7 +88,21 @@ extension Conversation {
 		with records: PeerRecords, from own: CurrentKeyPackage,
 		drawingOn pool: inout GrantPool, by scheme: some SessionScheme<Group>, now: Date
 	) throws {
-		fatalError("unimplemented")
+		var (next, nextPool) = (self, pool)
+		guard let keyPackage = next.read(records, by: scheme, now: now).keyPackage,
+			own.descriptor.lineageID == sent.lineage
+		else { throw ConversationError.noUsableKeyPackage }
+		let introduction = Introduction(
+			grants: next.grants.topUp(from: &nextPool, now: now, minimum: 1),
+			standingGrant: grants.standingGrant)
+		guard let introduction else { throw ConversationError.noGrants }
+		let founded = try scheme.makeSession(
+			from: own, to: keyPackage, readAt: records.readAt, introducing: introduction
+		)
+		guard let (session, welcome) = founded else { throw ConversationError.invalidLeaf }
+		next.add(session, now: now)
+		next.deliveries.append(.welcome(welcome, through: nil))
+		(self, pool) = (next, nextPool)
 	}
 
 	/// Accepts a pending Welcome if everything it depends on holds now. Its session becomes the
@@ -69,12 +120,40 @@ extension Conversation {
 		_ id: PendingWelcome.ID, isAdmitted: Bool, with records: PeerRecords,
 		as own: [IdentityDescriptor], by scheme: some SessionScheme<Group>, now: Date
 	) -> Bool {
-		fatalError("unimplemented")
+		let reading = read(records, by: scheme, now: now).reading
+		guard let index = welcomes.firstIndex(where: { $0.id == id }) else { return false }
+		let pending = welcomes[index]
+		let decision = welcomeBook.accept(
+			pending.welcome, isAdmitted: isAdmitted || pending.bypassesPolicy,
+			from: pending.records, under: reading,
+			as: own.filter { $0.lineageID == sent.lineage }, by: scheme)
+		switch decision {
+		case .held: return false
+		case .refused:
+			welcomes.remove(at: index)
+			return false
+		case .accepted(let session, let introduction):
+			welcomes.remove(at: index)
+			grants.receive(grants: introduction.grants, from: peerIndex)
+			grants.receive(
+				introducedStandingGrant: introduction.standingGrant, from: peerIndex
+			)
+			add(session, now: now)
+			return true
+		}
+	}
+
+	/// Adds a session that was just formed, and makes it the active one.
+	private mutating func add(_ session: OneToOneSession<Group>, now: Date) {
+		let pooled = PooledSession(session: session, formedAt: now, lastUsedAt: now)
+		sessions.append(pooled)
+		activeSessionID = pooled.id
 	}
 
 	/// Disposes of a pending Welcome that the user doesn't want.
 	public mutating func decline(_ id: PendingWelcome.ID) {
-		fatalError("unimplemented")
+		guard let index = welcomes.firstIndex(where: { $0.id == id }) else { return }
+		welcomeBook.dispose(of: welcomes.remove(at: index).welcome)
 	}
 
 	// MARK: This member's lineage

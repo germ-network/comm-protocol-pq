@@ -126,6 +126,7 @@ struct InMemoryGroup: SessionGroup {
 	private var opened: Set<Int> = []
 	private var ownEpoch = 0
 	private var peerEpoch = 0
+	private var nextLeaf: InMemoryScheme.Leaf?
 
 	fileprivate init(
 		groupID: Data, requiredCredentialTypes: Set<UInt16>, isInitiator: Bool,
@@ -142,7 +143,15 @@ struct InMemoryGroup: SessionGroup {
 	var peerLeaf: SeatView { view(of: peer) }
 
 	mutating func protect(_ frame: Data) throws -> Data {
-		try protect(frame, committing: nil)
+		defer { nextLeaf = nil }
+		own = nextLeaf ?? own
+		return try protect(frame, committing: nextLeaf)
+	}
+
+	/// Has the next call of `protect(_:)` also make a commit that moves this member's leaf to `key`.
+	mutating func prepareCommit(movingTo key: Data, with credential: Data) {
+		nextLeaf = InMemoryScheme.Leaf(
+			credentialType: own.credentialType, credential: credential, key: key)
 	}
 
 	/// Protects `frame`, if there is one, with a commit that moves this member's leaf to `key`.
