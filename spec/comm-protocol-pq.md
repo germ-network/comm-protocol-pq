@@ -1749,12 +1749,15 @@ chunks travel with such a frame (Section 9.1).
 
 ### 10.2. Starting a Session
 
-A Welcome is delivered by one of two ways in:
+A Welcome is delivered by one of three ways in:
 
-- the **DID mailbox**, for first contact between users who hold no grant for each other
-  (Section 10.3);
-- a **standing grant**, for any later session among users who have exchanged messages
-  before (Section 10.4).
+- the **DID mailbox**, for a sender that holds no standing grant from the recipient, as at
+  first contact (Section 10.3);
+- the recipient's **standing grant**, for a sender that holds it, as after an exchange of
+  messages (Section 10.4);
+- while the transition lasts, a **grant of the predecessor protocol** (Section 7.3).
+
+A recipient disposes of a Welcome that arrives at an ordinary grant (Section 10.1).
 
 Until a member holds a grant or a standing grant from the recipient, the messages it sends
 in the session follow the Welcome through the DID mailbox. They are ordinary bodies of the
