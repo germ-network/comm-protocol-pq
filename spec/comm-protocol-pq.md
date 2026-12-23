@@ -627,7 +627,8 @@ current policy.
    - during the transition, a fresh `com.germnetwork.declaration` and the key record of
      its post-quantum successor (Section 7.3).
 5. Only holders of the identity key can sign key and KeyPackage records. Holders
-   serialize their writes.
+   serialize their writes: a writer SHOULD pass as `swapCommit` the commit that was current
+   before it read the records, so that the write fails if the repository has changed since.
 
 Key and KeyPackage records exist per suite, under the suite as record key. A suite
 migration is a succession: the new suite's descriptor is in the same lineage as the old
