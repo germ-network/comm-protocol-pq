@@ -7,9 +7,9 @@ public struct ReplacedKeyPackageRecord: Codable, Hashable, Sendable {
 	/// The record's fields.
 	package let record: KeyPackageRecord
 	/// The DID whose repository held the record.
-	package let repository: DID
+	let repository: DID
 	/// The suite at whose path the record was.
-	package let suite: ProtocolSuite
+	let suite: ProtocolSuite
 
 	/// Creates one from a record read from the DID's repository, which can be the current one, or
 	/// returns `nil` if its path is not a KeyPackage's.
@@ -70,6 +70,8 @@ extension ReplacedKeyPackageReading {
 			return
 		}
 		let descriptor = pin.descriptor
+		// Only one suite's records are ever valid. Once there are two, "the DID's current
+		// descriptor for that suite" (spec section 6.2) need not be the pinned one.
 		let holders = records.filter {
 			$0.repository == descriptor.claim.did && $0.suite == descriptor.key.suite
 		}.compactMap { holder in
