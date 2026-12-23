@@ -44,7 +44,12 @@ public struct GrantBook: Codable, Sendable {
 	///
 	/// - Parameter standingGrant: one taken from the pool.
 	public init(ownIndex: UInt64, memberCount: UInt64, standingGrant: MailboxKey) {
-		fatalError("unimplemented")
+		self.ownIndex = ownIndex
+		self.standingGrant = standingGrant
+		members = [:]
+		for index in 0..<memberCount where index != ownIndex {
+			members[index] = Member()
+		}
 	}
 
 	// MARK: Giving grants
@@ -59,15 +64,34 @@ public struct GrantBook: Codable, Sendable {
 	public mutating func topUp(
 		from pool: inout GrantPool, now: Date, target: Int = 8
 	) -> [UInt64: Supply] {
-		fatalError("unimplemented")
+		var supplies: [UInt64: Supply] = [:]
+		for (index, member) in members {
+			let supply = member.issued.filter { $0.countsTowardSupply(at: now) }
+			guard supply.count * 2 < target else { continue }
+			// The holder discards its grants for any other host once it is given one for this.
+			let kept = supply.filter { $0.host == pool.relay }
+			let drawn = pool.draw(target - kept.count, now: now)
+			guard !drawn.isEmpty else { continue }
+			members[index]?.issued = kept + drawn
+			supplies[index] = Supply(drawn)
+		}
+		return supplies
 	}
 
 	/// Records that a session message from `sender` arrived at the mailbox of `key`.
 	///
-	/// A grant is then spent, whichever member it was given to, and a standing grant means that the sender has no grant left. A
-	/// Welcome is not recorded: it uses a standing grant whatever supply its sender has.
+	/// A grant is then spent, whichever member it was given to, and a standing grant means that
+	/// the sender has no grant left. A Welcome is not recorded: it uses a standing grant
+	/// whatever supply its sender has.
 	public mutating func recordDelivery(to key: MailboxKey, from sender: UInt64) {
-		fatalError("unimplemented")
+		guard members[sender] != nil else { return }
+		if key == standingGrant || replaced.contains(where: { $0.key == key }) {
+			members[sender]?.issued = []
+		} else {
+			for index in members.keys {
+				members[index]?.issued.removeAll { $0.key == key }
+			}
+		}
 	}
 
 	// MARK: Giving the standing grant
@@ -97,7 +121,8 @@ public struct GrantBook: Codable, Sendable {
 
 	/// Replaces this member's standing grant with one taken from the pool.
 	public mutating func replaceStandingGrant(with key: MailboxKey, now: Date) {
-		fatalError("unimplemented")
+		replaced.append(ReplacedStandingGrant(key: standingGrant, replacedAt: now))
+		standingGrant = key
 	}
 
 	/// The standing grants that have to be registered at this member's relay: the current one,
@@ -171,7 +196,7 @@ public struct GrantBook: Codable, Sendable {
 	/// standing grant again. What is held from it stays until its new stream or Introduction
 	/// replaces it. Pass in nothing further from the old stream.
 	public mutating func restartStream(of member: UInt64) {
-		fatalError("unimplemented")
+		members[member]?.issued = []
 	}
 }
 

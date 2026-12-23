@@ -12,3 +12,12 @@ extension MailboxKey {
 		self.init(Data(repeating: number, count: 32))!
 	}
 }
+
+/// Grants for the keys numbered `numbers`, as minted at `date`.
+func grants(
+	_ numbers: ClosedRange<UInt8>, host: String = "a", mintedAt date: Date = midnight
+) -> [Grant] {
+	numbers.map {
+		Grant(key: MailboxKey(number: $0), host: host, expiry: Grant.expiry(mintedAt: date))
+	}
+}
