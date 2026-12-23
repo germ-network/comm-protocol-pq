@@ -1527,7 +1527,11 @@ order. A reader takes it from its pin (Section 6.2): the lineages it has seen su
 in order, then the current one.
 
 A stream view reopened under the same lineage (Section 9.2) counts as newer than the view
-it replaces.
+it replaces. A write from a session formed with an earlier descriptor belongs to the view that
+took frames from that descriptor, whether or not that view is closed. So it ranks the same
+whether it arrives before or after the change. Receivers that judged a change differently can
+still order writes differently, and so can the writer, which numbers a lineage as one stream.
+This is accepted.
 
 A DID has one reaction per message: a reaction slot holds one reaction. Several would need
 a set encoding.
