@@ -1084,11 +1084,11 @@ accept the Welcome unless the KeyPackage's record passes the checks of Section 6
 the initiator's current descriptor. It reads the initiator's key record again when it
 accepts, and checks the KeyPackage record it kept under the descriptor it then finds.
 
-An initiator that takes up a new identity key SHOULD found again, with its new KeyPackage,
-each session that the recipient has not answered, since the recipient will refuse the
-earlier Welcome. Frames sent in the earlier session may not reach the recipient. Those that
-do not are judged lost once the recipient acknowledges a later frame, and only the user
-re-sends them (Section 9.3).
+An initiator that takes up a new descriptor SHOULD found one new session, with its new
+KeyPackage, with each recipient that has not answered in the initiator's active session with
+it, since the recipient will not accept the earlier Welcome. Frames sent in the earlier
+session may not reach the recipient. Those that do not are judged lost once the recipient
+acknowledges a later frame, and only the user re-sends them (Section 9.3).
 
 [Open, deferred to [ONE2ONE]: which member commits first, and recovery when a turn is
 lost; whether the recipient's `prejoin` leaf may send application messages before its
