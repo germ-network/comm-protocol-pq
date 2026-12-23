@@ -8,9 +8,10 @@ import MLSProfileSlim
 /// A KeyPackage of this member's, with its private keys.
 ///
 /// Store it before publishing the KeyPackage. A Welcome is opened with both, and the directory no
-/// longer has the KeyPackage once it is replaced. "After replacing it, the owner keeps the old KeyPackage's private
-/// keys until it has drained every mailbox, starting at least one day after the replacement, and MUST
-/// delete them once the absence horizon has passed since that day" (spec section 6.1.3).
+/// longer has the KeyPackage once it is replaced. "After replacing it, the owner keeps the old
+/// KeyPackage's private keys until it has drained every mailbox, starting at least one day after
+/// the replacement, and MUST delete them once the absence horizon has passed since that day" (spec
+/// section 6.1.3).
 public struct OwnKeyPackage: Codable, Sendable {
 	/// The KeyPackage, encoded as in a `KeyPackageRecord`.
 	let keyPackage: Data
