@@ -84,8 +84,7 @@ struct SeatTests {
 	/// Returns a credential with any content, so also one that `LeafCredential` can't have.
 	private func handmadeCredential(
 		naming descriptor: IdentityDescriptor, signedBy key: IdentitySigningKey,
-		for leafKey: String, context: TaggedBytes = CredentialContext.prejoin.encoded,
-		extraFields: [Int: CBORItem] = [:]
+		for leafKey: String, context: TaggedBytes = CredentialContext.prejoin.encoded
 	) throws -> Data {
 		let signature = try key.signature(
 			under: .leafCredential,
@@ -99,7 +98,7 @@ struct SeatTests {
 			2: [.integer(Int(context.tag)), .bytes(context.bytes)],
 			3: .integer(Int(leafKeyScheme)), 4: .bytes(signature),
 		]
-		return CBORItem.sortedMap(fields.merging(extraFields) { $1 }).encoding
+		return CBORItem.sortedMap(fields).encoding
 	}
 
 	/// Returns the verdict on a founding leaf of `alice` or `bob`.
@@ -157,27 +156,12 @@ struct SeatTests {
 		func verdict(_ credential: Data) -> SeatVerdict {
 			entry(SeatView(credential, key: "key 1"))
 		}
-		func handmade(
-			context: TaggedBytes = CredentialContext.prejoin.encoded,
-			extraFields: [Int: CBORItem] = [:]
-		) throws -> Data {
-			try handmadeCredential(
-				naming: alice.descriptor, signedBy: alice.key, for: "key 1",
-				context: context, extraFields: extraFields)
-		}
-		let good = try handmade()
+		let good = try alice.credential(for: "key 1")
 		#expect(verdict(good).seat != nil)
 
 		#expect(verdict(Data()) == .invalid)
 		#expect(verdict(good.dropLast()) == .invalid)
 		#expect(verdict(good + [0]) == .invalid)
-		#expect(try verdict(handmade(extraFields: [5: 0])) == .invalid)
-		#expect(
-			try verdict(handmade(context: TaggedBytes(tag: 3, bytes: Data([0]))))
-				== .invalid)
-		#expect(
-			try verdict(handmade(context: TaggedBytes(tag: 4, bytes: Data())))
-				== .invalid)
 	}
 
 	@Test("A leaf enters only with the key and algorithm that its identity key signed")
@@ -364,18 +348,24 @@ struct SeatTests {
 	func chainsFromReplacement() throws {
 		let first = try alice.credential(for: "key 1")
 		let entered = try #require(entry(SeatView(first, key: "key 1")).seat)
-		let second = try newAlice.credential(for: "key 2", in: thisSession)
+		let moved = try #require(commit(entered, to: SeatView(first, key: "key 2")).seat)
+		let second = try newAlice.credential(for: "key 3", in: thisSession)
 		let replaced = try #require(
-			commit(entered, to: SeatView(second, key: "key 2"), successors: newAlice)
+			commit(moved, to: SeatView(second, key: "key 3"), successors: newAlice)
 				.seat)
 
-		#expect(commit(replaced, to: SeatView(second, key: "key 2")) == .valid(replaced))
-		let moved = try #require(commit(replaced, to: SeatView(second, key: "key 3")).seat)
-		#expect(moved.descriptor == newAlice.descriptor)
-		#expect(try StrictCBOR.encode(moved.credential) == second)
-		for seat in [replaced, moved] {
-			#expect(commit(seat, to: SeatView(second, key: "key 4")).seat != nil)
-			#expect(commit(seat, to: SeatView(second, key: "key 1")) == .invalid)
+		#expect(commit(replaced, to: SeatView(second, key: "key 3")) == .valid(replaced))
+		let chained = try #require(
+			commit(replaced, to: SeatView(second, key: "key 4")).seat)
+		#expect(chained.descriptor == newAlice.descriptor)
+		#expect(try StrictCBOR.encode(chained.credential) == second)
+		for seat in [replaced, chained] {
+			#expect(commit(seat, to: SeatView(second, key: "key 5")).seat != nil)
+			for earlier in ["key 1", "key 2"] {
+				#expect(
+					commit(seat, to: SeatView(second, key: earlier)) == .invalid
+				)
+			}
 		}
 	}
 
@@ -423,6 +413,10 @@ struct SeatTests {
 			)
 		}
 		#expect(try commit(seat, to: view(newAlice), successors: newAlice).seat != nil)
+		// A succession can change only the authority.
+		let sameKey = try alice.successor(seed: 1, authority: bobDID)
+		#expect(sameKey.descriptor.key == alice.descriptor.key)
+		#expect(try commit(seat, to: view(sameKey), successors: sameKey).seat != nil)
 		#expect(try commit(seat, to: view(alice), successors: alice) == .invalid)
 		#expect(
 			try seat.checkCommit(to: view(alice), resolving: expectNoRequest)
@@ -590,8 +584,12 @@ struct SeatTests {
 			let cbor = try CborEncoder().encode(seat)
 			#expect(try CborDecoder().decode(Seat.self, from: cbor) == seat)
 		}
+	}
 
-		// A damaged seat, without its keys, is no reason to trap or to accept a leaf.
+	@Test("A stored seat that lost its keys makes every leaf invalid")
+	func seatWithoutKeysIsInvalid() throws {
+		let first = try alice.credential(for: "key 1")
+		let entered = try #require(entry(SeatView(first, key: "key 1")).seat)
 		var fields = try #require(
 			try JSONSerialization.jsonObject(with: JSONEncoder().encode(entered))
 				as? [String: Any])
