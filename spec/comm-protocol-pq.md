@@ -1027,7 +1027,8 @@ sending-groups specification: how a bundle's MLS groups carry the cohort, whethe
 Welcome to it can be sent again. A recipient MUST record, per KeyPackage it still holds,
 the `group_id` of each 1:1 Welcome and the `bundle_id` of each bundle Welcome it has
 accepted or disposed of, and MUST discard a Welcome that repeats one. It MAY drop the
-record when it deletes the KeyPackage's private keys (Section 6.1.3).
+record once it has deleted the KeyPackage's private keys (Section 6.1.3) and holds no
+Welcome to that KeyPackage.
 
 ### 8.1. One-to-one Sessions
 
