@@ -1739,7 +1739,7 @@ The ML-DSA context string is `comm-protocol/1`.
 
 One CredentialType per protocol suite for the LeafCredential, and a LeafNode extension type
 for client properties, taken from the MLS private-use range. [Open:
-the values.]
+the values, and the encoding of the client properties.]
 
 ## 14. Security Considerations
 
