@@ -144,12 +144,13 @@ extension Conversation {
 	/// active one.
 	///
 	/// - Parameters:
+	///   - welcome: One of `welcomes`. Another is not accepted.
 	///   - isAdmitted: Whether this member's contact policy admits the peer now. It doesn't matter
 	///     for a Welcome that came through a standing grant or a predecessor's grant.
 	///   - records: The peer's records, read for this call. They are used as in `refresh`.
 	///   - own: This member's descriptors in its current lineage. If the conversation doesn't know of
-	///     that lineage yet, the Welcome waits until `startLineage`. Pass none of a former lineage:
-	///     before `startLineage`, one would have the Welcome refused for good.
+	///     that lineage yet, the Welcome waits until `startLineage`. With one of a former lineage
+	///     among them, it would be refused for good instead.
 	/// - Returns: Whether this member is in the session. If not, the Welcome is gone from
 	///   `welcomes` if it never can be accepted, and otherwise still waits there for a record, or for
 	///   `startLineage`.
