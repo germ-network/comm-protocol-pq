@@ -15,7 +15,7 @@ struct SuccessionProofTests {
 		/// Makes the key that takes over.
 		let toSeed: HexData
 		let toDescriptor: HexData
-		/// The hash that both keys sign.
+		/// The hash that both keys sign. A suite-0 key signs it after a prefix.
 		let message: HexData
 		let encoded: HexData
 		let proofHash: HexData
@@ -35,7 +35,8 @@ struct SuccessionProofTests {
 
 	private func vectors() throws -> [Vector] {
 		let vectors = try VectorFile.load("succession", as: [Vector].self)
-		#expect(try vectors.map { try $0.from.depth } == [0, 1])
+		#expect(try vectors.map { try $0.from.key.suite } == [.suite1, .suite1, .suite0])
+		#expect(try vectors.map { try $0.from.depth } == [0, 1, 0])
 		return vectors
 	}
 
@@ -59,7 +60,7 @@ struct SuccessionProofTests {
 			let inputs = SuccessionProof.signatureInputs(
 				from: try vector.from.reference, to: try vector.to.reference)
 			#expect(
-				ProtocolSuite.suite1.hash(under: .succession, over: inputs)
+				try vector.from.key.suite.hash(under: .succession, over: inputs)
 					== vector.message.bytes, "\(vector.name)")
 			let proof = try StrictCBOR.decodeCanonical(
 				SuccessionProof.self, from: vector.encoded.bytes)
@@ -96,35 +97,29 @@ struct SuccessionProofTests {
 			#expect(proof.isValid(from: predecessor, to: successor))
 			return proof
 		}
-		func key(_ seed: HexData) throws -> IdentitySigningKey {
+		func key(_ seed: HexData, of descriptor: IdentityDescriptor) throws
+			-> IdentitySigningKey
+		{
 			try #require(
 				IdentitySigningKey(
-					suite: .suite1, scheme: .mldsa65, seed: seed.bytes))
+					suite: descriptor.key.suite, scheme: descriptor.key.scheme,
+					seed: seed.bytes))
 		}
 
 		for vector in try vectors() {
 			let proof = try signed(
-				from: vector.from, key(vector.fromSeed),
-				to: vector.to, key(vector.toSeed))
+				from: vector.from, key(vector.fromSeed, of: vector.from),
+				to: vector.to, key(vector.toSeed, of: vector.to))
 			let known = try StrictCBOR.decodeCanonical(
 				SuccessionProof.self, from: vector.encoded.bytes)
 			#expect(proof.from == known.from)
 			#expect(proof.to == known.to)
+			#expect(proof.fromSignature.count == known.fromSignature.count)
 		}
 
 		let named = try genesis.successor(seed: 2, authority: bobDID)
 		let third = try named.successor(seed: 3)
 		_ = try signed(from: named.descriptor, named.key, to: third.descriptor, third.key)
-
-		let known = try #require(
-			try IdentityDescriptorTests.vectors().first { $0.suite == 0 }
-		).descriptor()
-		let suite0 = try Identity(seed: Data(0..<32), suite: .suite0, claim: known.claim)
-		#expect(suite0.descriptor == known)
-		let migrated = try suite0.successor(seed: 2)
-		let proof = try signed(
-			from: known, suite0.key, to: migrated.descriptor, migrated.key)
-		#expect(proof.fromSignature.count == 64)
 	}
 
 	@Test("A proof is not valid for a descriptor other than the two it names")
