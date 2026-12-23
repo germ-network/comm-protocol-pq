@@ -23,7 +23,14 @@ public enum Claim: Hashable, Sendable {
 
 	var subject: Data {
 		switch self {
-		case .atproto(let did): did.utf8
+		case .atproto: did.utf8
+		}
+	}
+
+	/// The DID whose repository publishes the key.
+	var did: DID {
+		switch self {
+		case .atproto(let did): did
 		}
 	}
 }
