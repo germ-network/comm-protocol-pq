@@ -1834,8 +1834,9 @@ session without the DID mailbox.
   (Section 9.2), repeated in every frame it sends until every member's acknowledgement
   covers a frame that carried it. It keeps the old one registered until every member's
   acknowledgement covers the replacement, or the absence horizon (Section 10.6) passes. A
-  succession of either party does not by itself call for a replacement: a standing grant
-  lets its holder deliver, never fetch.
+  continuous succession of either party does not by itself call for a replacement: a standing
+  grant lets its holder deliver, never fetch. After a discontinuous change of the holder the
+  issuer SHOULD replace it, since whoever has the holder's old state can still deliver to it.
 - A holder keeps the key from the frame with the highest `seq` in the issuer's current
   stream. A key from an Introduction never displaces one from a frame of the same lineage.
 - It is honoured across any succession of the holder, continuous or not. It authenticates
