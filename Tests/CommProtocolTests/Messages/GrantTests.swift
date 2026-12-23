@@ -37,15 +37,22 @@ struct GrantTests {
 		}
 	}
 
-	@Test("A grant expires at the first 00:00 UTC at least 30 days after minting")
-	func expiryIsMidnightAtLeastThirtyDaysOn() throws {
-		func daysToExpiry(mintedAt date: Date) -> Double {
-			(Double(Grant.expiry(mintedAt: date)) - midnight.timeIntervalSince1970)
-				/ day
-		}
-		#expect(daysToExpiry(mintedAt: midnight) == 30)
-		#expect(daysToExpiry(mintedAt: midnight + 1) == 31)
-		#expect(daysToExpiry(mintedAt: midnight + day - 1) == 31)
+	@Test(
+		"A grant expires at the first 00:00 UTC at least 30 days after minting",
+		arguments: [
+			// 2026-12-02 00:00:00, 2027-01-01
+			(1_796_169_600, 1_798_761_600),
+			// 2026-12-02 00:00:01, 2027-01-02
+			(1_796_169_601, 1_798_848_000),
+			// 2026-12-31 23:59:59, 2027-01-31
+			(1_798_761_599, 1_801_353_600),
+			// 2027-01-30 12:00:00, 2027-03-02
+			(1_801_310_400, 1_803_945_600),
+			// 2028-01-30 12:00:00, 2028-03-01, across a leap day
+			(1_832_846_400, 1_835_481_600),
+		] as [(TimeInterval, UInt64)])
+	func expiryIsMidnightAtLeastThirtyDaysOn(minted: TimeInterval, expiry: UInt64) throws {
+		#expect(Grant.expiry(mintedAt: Date(timeIntervalSince1970: minted)) == expiry)
 	}
 
 	@Test("A delivery may not start within a day of expiry")

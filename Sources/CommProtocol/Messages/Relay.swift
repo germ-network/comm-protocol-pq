@@ -1,9 +1,10 @@
 import Foundation
 
-/// How long things are kept for a recipient that is away.
+/// How long what an absent party may still need is kept.
 public enum Retention {
-	/// The absence horizon: how long a relay keeps an entry it accepted, and how long a peer
-	/// keeps what an absent recipient may still need.
+	/// The absence horizon: how long a relay keeps an entry it accepted. It also bounds how
+	/// long a sender keeps a commit for re-sending, an issuer keeps a replaced standing grant
+	/// registered, and an owner keeps a replaced KeyPackage's private keys.
 	public static let absenceHorizon: TimeInterval = 90 * 86_400
 }
 
@@ -56,6 +57,7 @@ public protocol Relay: Sendable {
 
 /// A ciphertext a relay holds for its recipient.
 public struct RelayEntry: Hashable, Sendable {
+	/// Which of the recipient's mailboxes an entry was delivered to.
 	public enum Mailbox: Hashable, Sendable {
 		/// A grant's or a standing grant's.
 		case key(MailboxKey)
@@ -65,10 +67,12 @@ public struct RelayEntry: Hashable, Sendable {
 
 	/// The relay's name for the entry, unique within its mailbox.
 	public let id: String
+	/// The mailbox the entry was delivered to.
 	public let mailbox: Mailbox
 	/// The ciphertext, or for a DID mailbox the signed payload, as delivered.
 	public let body: Data
 
+	/// Creates an entry as fetched from a relay.
 	public init(id: String, mailbox: Mailbox, body: Data) {
 		self.id = id
 		self.mailbox = mailbox

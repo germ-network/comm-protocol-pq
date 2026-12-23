@@ -9,6 +9,7 @@ public struct Grant: Hashable, Sendable {
 	/// Seconds since the Unix epoch.
 	public let expiry: UInt64
 
+	/// Creates a grant that was minted at `host` and expires at `expiry`.
 	public init(key: MailboxKey, host: String, expiry: UInt64) {
 		self.key = key
 		self.host = host

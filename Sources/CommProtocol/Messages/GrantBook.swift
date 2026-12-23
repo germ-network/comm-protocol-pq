@@ -65,7 +65,7 @@ public struct GrantBook: Codable, Sendable {
 		from pool: inout GrantPool, now: Date, target: Int = 8
 	) -> [UInt64: Supply] {
 		var supplies: [UInt64: Supply] = [:]
-		for (index, member) in members {
+		for (index, member) in members.sorted(by: { $0.key < $1.key }) {
 			let supply = member.issued.filter { $0.countsTowardSupply(at: now) }
 			guard supply.count * 2 < target else { continue }
 			// The holder discards its grants for any other host once it is given one for this.
@@ -248,6 +248,7 @@ public struct GrantBook: Codable, Sendable {
 
 /// How to reach a member's mailbox.
 public enum DeliveryAddress: Hashable, Sendable {
+	/// At the relay the grant names.
 	case grant(Grant)
 	/// At the relay the member's current KeyPackage record names.
 	case standingGrant(MailboxKey)

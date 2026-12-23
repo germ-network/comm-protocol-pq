@@ -3,6 +3,7 @@ import Foundation
 /// The 32-byte secret that admits deliveries to one mailbox: a grant's key, or a whole
 /// standing grant.
 public struct MailboxKey: Hashable, Sendable {
+	/// The secret itself, 32 bytes.
 	public let bytes: Data
 
 	/// Creates a key from `bytes`, or returns `nil` unless there are 32 of them.
