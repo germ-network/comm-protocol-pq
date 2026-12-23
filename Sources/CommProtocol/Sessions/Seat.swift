@@ -6,7 +6,7 @@ import Foundation
 /// MLS has checked its own rules first, among them that whoever moved the leaf to `key` held the
 /// key before it. SlimMLS references in the leaf are resolved, and a leaf with one that isn't
 /// is held, not checked here.
-struct SeatView: Hashable, Sendable {
+public struct SeatView: Hashable, Sendable {
 	/// The group's `group_id`.
 	let groupID: Data
 	/// All of `credential_types` in the group's `required_capabilities` extension.
@@ -19,6 +19,19 @@ struct SeatView: Hashable, Sendable {
 	let key: Data
 	/// The TLS SignatureScheme code of the signature algorithm in the group's ciphersuite.
 	let keyScheme: UInt16
+
+	/// Creates the view of a leaf that MLS has checked.
+	package init(
+		groupID: Data, requiredCredentialTypes: Set<UInt16>, credentialType: UInt16,
+		credential: Data, key: Data, keyScheme: UInt16
+	) {
+		self.groupID = groupID
+		self.requiredCredentialTypes = requiredCredentialTypes
+		self.credentialType = credentialType
+		self.credential = credential
+		self.key = key
+		self.keyScheme = keyScheme
+	}
 }
 
 /// What a member keeps about one leaf of a 1:1 session, its own included, to check the next

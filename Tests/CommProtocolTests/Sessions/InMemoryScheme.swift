@@ -104,12 +104,15 @@ extension InMemoryScheme.Leaf {
 	}
 }
 
-/// A group whose messages anyone can read, and which takes each once.
+/// A group whose messages anyone can read, and which takes each once, but none that was sent after
+/// a commit it has not taken.
 struct InMemoryGroup: SessionGroup {
 	private struct Body: Codable {
 		let groupID: Data
 		let isFromInitiator: Bool
 		let number: Int
+		/// How many commits its sender made before it.
+		let epoch: Int
 		let frame: Data?
 		let committedLeaf: InMemoryScheme.Leaf?
 	}
@@ -121,6 +124,8 @@ struct InMemoryGroup: SessionGroup {
 	private var peer: InMemoryScheme.Leaf
 	private var sentCount = 0
 	private var opened: Set<Int> = []
+	private var ownEpoch = 0
+	private var peerEpoch = 0
 
 	fileprivate init(
 		groupID: Data, requiredCredentialTypes: Set<UInt16>, isInitiator: Bool,
@@ -152,9 +157,12 @@ struct InMemoryGroup: SessionGroup {
 	mutating func unprotect(_ body: Data) throws -> UnprotectedBody {
 		let body = try JSONDecoder().decode(Body.self, from: body)
 		guard body.groupID == groupID, body.isFromInitiator != isInitiator,
-			opened.insert(body.number).inserted
+			body.epoch <= peerEpoch, opened.insert(body.number).inserted
 		else { throw InMemoryScheme.Failure() }
-		peer = body.committedLeaf ?? peer
+		if let leaf = body.committedLeaf {
+			peer = leaf
+			peerEpoch += 1
+		}
 		return UnprotectedBody(
 			frame: body.frame, committedLeaf: body.committedLeaf.map(view))
 	}
@@ -163,10 +171,11 @@ struct InMemoryGroup: SessionGroup {
 		_ frame: Data?, committing leaf: InMemoryScheme.Leaf?
 	) throws -> Data {
 		sentCount += 1
+		defer { ownEpoch += leaf == nil ? 0 : 1 }
 		return try JSONEncoder().encode(
 			Body(
 				groupID: groupID, isFromInitiator: isInitiator, number: sentCount,
-				frame: frame, committedLeaf: leaf))
+				epoch: ownEpoch, frame: frame, committedLeaf: leaf))
 	}
 
 	private func view(of leaf: InMemoryScheme.Leaf) -> SeatView {

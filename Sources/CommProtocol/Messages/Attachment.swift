@@ -4,21 +4,21 @@ import Foundation
 ///
 /// Only the key's length is checked here. The others are fixed by the sealing scheme, and a wrong
 /// one never matches the object.
-struct Attachment: Hashable, Sendable {
+public struct Attachment: Hashable, Sendable {
 	/// The sealed container's salt, commitment and keyed snapshot, against which each segment is
 	/// checked.
-	let sealHeader: Data
+	public let sealHeader: Data
 	/// The digest of the sealed object, which is also its name in storage.
-	let ciphertextDigest: Data
+	public let ciphertextDigest: Data
 	/// The digest of the object itself.
-	let plaintextDigest: Data
+	public let plaintextDigest: Data
 	/// The object's length, which caps how much to fetch.
-	let plaintextLength: UInt64
+	public let plaintextLength: UInt64
 	/// The key the object is sealed under.
-	let contentKey: Data
+	public let contentKey: Data
 
 	/// Creates an attachment, or returns `nil` unless `contentKey` is 32 bytes.
-	init?(
+	public init?(
 		sealHeader: Data, ciphertextDigest: Data, plaintextDigest: Data,
 		plaintextLength: UInt64, contentKey: Data
 	) {
@@ -40,7 +40,7 @@ extension Attachment: Codable {
 		case contentKey = 5
 	}
 
-	init(from decoder: any Decoder) throws {
+	public init(from decoder: any Decoder) throws {
 		let container = try decoder.integerKeyedContainer(keyedBy: CodingKeys.self)
 		func bytes(_ key: CodingKeys) throws -> Data {
 			try container.superDecoder(forKey: key).byteString()
@@ -61,7 +61,7 @@ extension Attachment: Codable {
 		self = attachment
 	}
 
-	func encode(to encoder: any Encoder) throws {
+	public func encode(to encoder: any Encoder) throws {
 		var container = encoder.container(keyedBy: CodingKeys.self)
 		try container.encode(sealHeader, forKey: .sealHeader)
 		try container.encode(ciphertextDigest, forKey: .ciphertextDigest)
@@ -72,24 +72,28 @@ extension Attachment: Codable {
 }
 
 /// What a voice message says about its audio.
-struct AudioParams: Hashable, Sendable {
+public struct AudioParams: Hashable, Sendable {
 	/// The digest of the audio up to the end of one segment.
-	struct Checkpoint: Hashable, Sendable {
-		let segment: UInt64
-		let prefixDigest: Data
+	public struct Checkpoint: Hashable, Sendable {
+		/// The number of the segment.
+		public let segment: UInt64
+		/// The digest of the audio through the end of that segment.
+		public let prefixDigest: Data
 
-		init(segment: UInt64, prefixDigest: Data) {
+		/// Creates a checkpoint at the end of `segment`.
+		public init(segment: UInt64, prefixDigest: Data) {
 			self.segment = segment
 			self.prefixDigest = Data(prefixDigest)
 		}
 	}
 
 	/// How long the audio plays, as a hint.
-	let durationMs: UInt64
+	public let durationMs: UInt64
 	/// Lets a player check the start of the audio before it has the rest.
-	let checkpoints: [Checkpoint]
+	public let checkpoints: [Checkpoint]
 
-	init(durationMs: UInt64, checkpoints: [Checkpoint] = []) {
+	/// Creates the parameters of audio that plays for `durationMs` milliseconds.
+	public init(durationMs: UInt64, checkpoints: [Checkpoint] = []) {
 		self.durationMs = durationMs
 		self.checkpoints = checkpoints
 	}
@@ -101,14 +105,14 @@ extension AudioParams: Codable {
 		case checkpoints = 2
 	}
 
-	init(from decoder: any Decoder) throws {
+	public init(from decoder: any Decoder) throws {
 		let container = try decoder.integerKeyedContainer(keyedBy: CodingKeys.self)
 		durationMs = try container.decode(UInt64.self, forKey: .durationMs)
 		checkpoints =
 			try container.decodeOptional([Checkpoint].self, forKey: .checkpoints) ?? []
 	}
 
-	func encode(to encoder: any Encoder) throws {
+	public func encode(to encoder: any Encoder) throws {
 		var container = encoder.container(keyedBy: CodingKeys.self)
 		try container.encode(durationMs, forKey: .durationMs)
 		if !checkpoints.isEmpty {
@@ -119,14 +123,14 @@ extension AudioParams: Codable {
 
 /// Encodes as `[segment, prefixDigest]`.
 extension AudioParams.Checkpoint: Codable {
-	init(from decoder: any Decoder) throws {
+	public init(from decoder: any Decoder) throws {
 		var container = try decoder.arrayContainer(count: 2)
 		self.init(
 			segment: try container.decode(UInt64.self),
 			prefixDigest: try container.superDecoder().byteString())
 	}
 
-	func encode(to encoder: any Encoder) throws {
+	public func encode(to encoder: any Encoder) throws {
 		var container = encoder.unkeyedContainer()
 		try container.encode(segment)
 		try container.encode(prefixDigest)
