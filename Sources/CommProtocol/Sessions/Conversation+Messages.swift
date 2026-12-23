@@ -26,22 +26,14 @@ extension Conversation {
 		if peerRelay == nil {
 			guard case .grant = address else { throw ConversationError.unreachable }
 		}
-		let encoded = try StrictCBOR.encode(content)
-		let write = try Write(
-			encoded, by: own, in: cohort, viewOrdinal: ownViewOrdinal,
-			seq: sent.lastSeq + 1, thread: thread)
 		var session = sessions[index].session
-		let (seq, acks) = next.sent.takeNextFrame(
-			writing: write.reference,
-			toSeats: [peerIndex: session.peerSeat.descriptor.lineageID],
-			acknowledging: received)
-		let frame = CohortEnvelope(
-			seq: seq, content: encoded, thread: thread, acks: acks,
-			grants: next.grants.topUp(from: &nextPool, now: now),
-			standingGrant: next.grants.includeStandingGrant(inFrame: seq))
+		let (frame, write) = try next.makeFrame(
+			carrying: content, in: thread,
+			toSeatOf: session.peerSeat.descriptor.lineageID, drawingOn: &nextPool,
+			now: now)
 
 		let ownLeaf = session.group.ownLeaf
-		let body = try session.group.protect(StrictCBOR.encode(frame))
+		let body = try session.group.protect(frame)
 		if session.group.ownLeaf != ownLeaf {
 			let verdict = session.ownSeat.checkCommit(to: session.group.ownLeaf) { _ in
 				nil
@@ -52,11 +44,34 @@ extension Conversation {
 			session.ownSeat = seat
 		}
 		next.sessions[index].session = session
-		next.messages.apply(write)
-		next.deliveryStates[write.reference] = .sent
 		next.deliveries.append(.message(body, to: address))
 		(self, pool) = (next, nextPool)
-		return write.reference
+		return write
+	}
+
+	/// Makes the encoded envelope of the next frame, and records it and its write as sent.
+	///
+	/// If it throws, drop this value and `pool`: they may have changed.
+	///
+	/// - Parameter lineage: The lineage of the peer's seat in the session that will carry it.
+	mutating func makeFrame(
+		carrying content: Content, in thread: ThreadID?, toSeatOf lineage: LineageID,
+		drawingOn pool: inout GrantPool, now: Date
+	) throws -> (frame: Data, write: MessageRef) {
+		let encoded = try StrictCBOR.encode(content)
+		let write = try Write(
+			encoded, by: own, in: cohort, viewOrdinal: ownViewOrdinal,
+			seq: sent.lastSeq + 1, thread: thread)
+		let (seq, acks) = sent.takeNextFrame(
+			writing: write.reference, toSeats: [peerIndex: lineage],
+			acknowledging: received)
+		let frame = CohortEnvelope(
+			seq: seq, content: encoded, thread: thread, acks: acks,
+			grants: grants.topUp(from: &pool, now: now),
+			standingGrant: grants.includeStandingGrant(inFrame: seq))
+		messages.apply(write)
+		deliveryStates[write.reference] = .sent
+		return (try StrictCBOR.encode(frame), write.reference)
 	}
 
 	/// Returns what is known of the fate of a write this member sent, or `nil` if it sent none
@@ -224,11 +239,15 @@ extension Conversation {
 		}
 	}
 
-	private mutating func takeFrame(
+	/// Takes a frame that `pooled`, one of `sessions`, brought.
+	///
+	/// - Returns: Its write if that went to `messages`.
+	@discardableResult
+	mutating func takeFrame(
 		_ encoded: Data, in pooled: PooledSession<Group>, now: Date
-	) {
+	) -> Write? {
 		guard let frame = try? StrictCBOR.decode(CohortEnvelope.self, from: encoded) else {
-			return
+			return nil
 		}
 		let sender = pooled.session.peer
 		let receipt = pooled.isOver ? nil : received.receive(frame.seq, from: sender)
@@ -247,12 +266,13 @@ extension Conversation {
 			let write = try? Write(
 				content, by: peer, in: cohort, viewOrdinal: viewOrdinal,
 				seq: frame.seq, thread: frame.thread)
-		else { return }
-		if receipt == nil {
+		else { return nil }
+		guard receipt != nil else {
 			doubtfulWrites.append(write)
-		} else {
-			messages.apply(write)
+			return nil
 		}
+		messages.apply(write)
+		return write
 	}
 
 	/// Takes the acknowledgements and grants of a frame of the current view.

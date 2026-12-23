@@ -45,7 +45,9 @@ extension Introduction: Codable {
 		let container = try decoder.integerKeyedContainer(keyedBy: CodingKeys.self)
 		grants = try container.decodeMemberMap(Supply.self, forKey: .grants)
 		standingGrant = try container.decode(MailboxKey.self, forKey: .standingGrant)
-		firstFrame = nil
+		firstFrame =
+			container.contains(.firstFrame)
+			? try container.superDecoder(forKey: .firstFrame).byteString() : nil
 		guard !grants.isEmpty else {
 			throw DecodingError.dataCorruptedError(
 				forKey: .grants, in: container,
