@@ -105,6 +105,10 @@ struct SampleKeyPackages: KeyPackageValidating {
 	private let contents: [Data: KeyPackageContents]
 
 	init(_ valid: KeyPackageContents...) {
+		self.init(valid)
+	}
+
+	init(_ valid: [KeyPackageContents]) {
 		contents = Dictionary(
 			uniqueKeysWithValues: valid.map { ($0.reference.bytes, $0) })
 	}

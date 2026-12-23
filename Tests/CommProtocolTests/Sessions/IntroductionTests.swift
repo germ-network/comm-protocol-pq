@@ -79,6 +79,8 @@ struct IntroductionTests {
 			"null for grants": .map([(2, .null), (3, standingGrant)]),
 			"null for a standing grant": .map([(2, grants), (3, .null)]),
 			"an empty supply": .map([(2, .map([(0, [])])), (3, standingGrant)]),
+			"a supply as text": .map([(2, .map([(0, .text("a"))])), (3, standingGrant)]
+			),
 			"a negative member index": .map([
 				(2, .map([(-1, supply)])), (3, standingGrant),
 			]),
