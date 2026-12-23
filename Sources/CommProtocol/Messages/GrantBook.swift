@@ -76,6 +76,7 @@ public struct GrantBook: Codable, Sendable {
 			let drawn = pool.draw(max(target - kept.count, minimum), now: now)
 			guard !drawn.isEmpty else { continue }
 			members[index]?.issued = kept + drawn
+			given += drawn
 			supplies[index] = Supply(drawn)
 		}
 		return supplies
@@ -102,13 +103,14 @@ public struct GrantBook: Codable, Sendable {
 	///
 	/// Fetch from the mailbox of a replaced standing grant once more before forgetting it.
 	public var ownMailboxKeys: Set<MailboxKey> {
-		fatalError("unimplemented")
+		Set(registeredStandingGrants + given.map(\.key))
 	}
 
 	/// Forgets the grants given that expired an absence horizon ago, after which the relay holds
 	/// no delivery to them.
 	mutating func forgetExpiredGrants(now: Date) {
-		fatalError("unimplemented")
+		let start = (now - Retention.absenceHorizon).timeIntervalSince1970
+		given.removeAll { TimeInterval($0.expiry) <= start }
 	}
 
 	// MARK: Giving the standing grant

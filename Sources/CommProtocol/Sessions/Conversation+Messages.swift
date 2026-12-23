@@ -25,6 +25,9 @@ extension Conversation {
 		guard let address = next.grants.takeAddress(for: peerIndex, now: now) else {
 			throw ConversationError.unreachable
 		}
+		if case .standingGrant = address, peerRelay == nil {
+			throw ConversationError.unreachable
+		}
 		let encoded = try StrictCBOR.encode(content)
 		let write = try Write(
 			encoded, by: own, in: cohort, viewOrdinal: ownViewOrdinal,
@@ -36,7 +39,8 @@ extension Conversation {
 			acknowledging: received)
 		let frame = CohortEnvelope(
 			seq: seq, content: encoded, thread: thread, acks: acks,
-			grants: next.grants.topUp(from: &nextPool, now: now))
+			grants: next.grants.topUp(from: &nextPool, now: now),
+			standingGrant: next.grants.includeStandingGrant(inFrame: seq))
 
 		let ownLeaf = session.group.ownLeaf
 		let body = try session.group.protect(StrictCBOR.encode(frame))
@@ -80,12 +84,22 @@ extension Conversation {
 		_ body: Data, at key: MailboxKey, by scheme: some SessionScheme<Group>, now: Date
 	) {
 		discardExpired(now: now)
-		guard takenBodies[Self.digest(of: body)] == nil,
+		guard grants.ownMailboxKeys.contains(key),
+			takenBodies[Self.digest(of: body)] == nil,
 			!heldBodies.contains(where: { $0.body == body })
 		else { return }
 		if !take(body, now: now) {
+			if let welcome = scheme.inspect(body) {
+				let isStandingGrant = grants.registeredStandingGrants.contains(key)
+				hold(
+					welcome, isAdmitted: isStandingGrant,
+					bypassingPolicy: isStandingGrant,
+					now: now)
+				return
+			}
 			heldBodies.append(HeldBody(body: body, receivedAt: now))
 		}
+		grants.recordDelivery(to: key, from: peerIndex)
 	}
 
 	/// Takes a Welcome that came another way than to a mailbox of this conversation.
@@ -140,6 +154,10 @@ extension Conversation {
 				}
 			}
 			sessions[index].session = session
+			if let standingGrant = sessions[index].unansweredGrant {
+				grants.recordJoin(by: peerIndex, introducedWith: standingGrant)
+				sessions[index].unansweredGrant = nil
+			}
 			takenBodies[Self.digest(of: body)] = now
 			if let frame = opened.frame {
 				takeFrame(frame, in: sessions[index])
@@ -161,10 +179,15 @@ extension Conversation {
 		for write in outcome.lost.values {
 			deliveryStates[write] = .notDelivered
 		}
-		for write in outcome.confirmed.values {
+		for (seq, write) in outcome.confirmed {
 			deliveryStates[write] = .delivered
+			grants.recordConfirmation(ofFrame: seq, by: peerIndex)
 		}
 		grants.receive(grants: frame.grants, from: peerIndex)
+		if let standingGrant = frame.standingGrant {
+			grants.receive(
+				standingGrant: standingGrant, from: peerIndex, inFrame: frame.seq)
+		}
 
 		guard let content = frame.content,
 			let viewOrdinal = received.viewOrdinal(for: sender),
@@ -201,5 +224,6 @@ extension Conversation {
 	public mutating func discardExpired(now: Date) {
 		let start = now - Retention.absenceHorizon
 		takenBodies = takenBodies.filter { $0.value > start }
+		grants.forgetExpiredGrants(now: now)
 	}
 }

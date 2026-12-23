@@ -274,40 +274,238 @@ struct ConversationTests {
 		"Messages go to the peer's grants, soonest-expiring first, and the peer's supply is topped up as it is spent"
 	)
 	func spendsAndTopsUpGrants() throws {
-		Issue.record("unimplemented")
+		var (alice, bob) = try makeStrangers()
+		bob.pool = GrantPool(relay: "bob.example.com")
+		bob.pool.add(
+			grants(101...104, host: "bob.example.com", mintedAt: midnight + day)
+				+ grants(105...140, host: "bob.example.com"))
+		bob.pool.add(grants(141...144, host: "bob.example.com", mintedAt: midnight - day))
+		try alice.start(with: bob)
+		try alice.deliver(to: &bob)
+		try bob.accept(from: alice)
+		try bob.say("Hi")
+		try bob.deliver(to: &alice)
+
+		for number in 1...4 { try alice.say("\(number)") }
+		let used = alice.chat.deliveries.compactMap(\.grant)
+		#expect(Set(used.map(\.key)) == Set((UInt8(141)...144).map(MailboxKey.init)))
+		try alice.deliver(to: &bob)
+		try bob.say("Half are left")
+		#expect(try bob.chat.deliveries.last?.frame?.grants == [:])
+
+		try alice.say("5")
+		#expect(try #require(alice.chat.deliveries.last?.grant).expiry > used[0].expiry)
+		try alice.deliver(to: &bob)
+		try bob.say("Three are left")
+		#expect(try bob.chat.deliveries.last?.frame?.grants[0]?.grants.count == 5)
+		try bob.deliver(to: &alice)
+		for number in 1...8 { try alice.say("Again \(number)") }
+		#expect(alice.chat.deliveries.compactMap(\.grant).count == 8)
 	}
 
 	@Test(
 		"With no grant left, a message goes through the standing grant, and the answer brings new grants"
 	)
 	func fallsBackToStandingGrant() throws {
-		Issue.record("unimplemented")
+		var (alice, bob) = try makeAcquaintances()
+		for number in 1...8 { try alice.say("Lost \(number)") }
+		#expect(alice.chat.deliveries.allSatisfy { $0.grant != nil })
+		alice.chat.deliveries = []
+		try alice.say("Hello?")
+		#expect(alice.chat.deliveries.last?.key == bob.chat.grants.standingGrant)
+		#expect(alice.chat.deliveries.last?.grant == nil)
+		try alice.deliver(to: &bob)
+		#expect(bob.chat.texts == ["Hello?", "Hi"])
+
+		try bob.say("Here")
+		try bob.deliver(to: &alice)
+		for number in 1...8 { try alice.say("\(number)") }
+		#expect(alice.chat.deliveries.allSatisfy { $0.grant != nil })
+
+		// A standing grant names no relay.
+		alice.chat.peerRelay = nil
+		#expect(throws: ConversationError.unreachable) { try alice.say("Hello?") }
+		alice.chat.refresh(
+			with: bob.records(), by: alice.scheme(reading: bob), now: midnight)
+		#expect(alice.chat.peerRelay == "bob.example.com")
+		try alice.say("Hello?")
+
+		// It tells the same if what it brought has to wait.
+		let bobs = bob.chat.grants.standingGrant
+		bob.chat.receive(Data("later".utf8), at: bobs, by: bob.scheme(), now: midnight)
+		#expect(bob.chat.stalledSince != nil)
+		try bob.say("Here")
+		#expect(try bob.chat.deliveries.last?.frame?.grants[0]?.grants.count == 8)
 	}
 
 	@Test(
 		"A standing grant is sent until the peer has joined with it or acknowledged it, and a replaced one is used no more"
 	)
 	func repeatsStandingGrant() throws {
-		Issue.record("unimplemented")
+		/// Returns the standing grant in the next frame that `side` sends.
+		func carried(by side: inout Side) throws -> MailboxKey? {
+			try side.say("Message \(side.chat.sent.lastSeq)")
+			return try side.chat.deliveries.last?.frame?.standingGrant
+		}
+		var (alice, bob) = try makeAcquaintances()
+		let (first, second) = (MailboxKey(number: 201), MailboxKey(number: 203))
+		let bobs = MailboxKey(number: 202)
+
+		// Bob has answered in the session, so he has joined it with the grant in its introduction.
+		#expect(try carried(by: &alice) == nil)
+		#expect(try carried(by: &bob) == bobs)
+		try alice.deliver(to: &bob)
+		#expect(try carried(by: &bob) == nil)
+
+		alice.chat.grants.replaceStandingGrant(with: second, now: midnight)
+		#expect(try carried(by: &alice) == second)
+		#expect(try carried(by: &alice) == second)
+		#expect(alice.chat.grants.standingGrantsToUnregister(now: midnight) == [])
+		try alice.deliver(to: &bob)
+		try bob.say("Noted")
+		try bob.deliver(to: &alice)
+		#expect(try carried(by: &alice) == nil)
+		#expect(alice.chat.grants.standingGrantsToUnregister(now: midnight) == [first])
+		while true {
+			try bob.say("Used up")
+			let delivery = try #require(bob.chat.deliveries.last)
+			if delivery.grant == nil {
+				#expect(delivery.key == second)
+				break
+			}
+		}
+
+		// Nothing tells that Bob joined a session that Alice founded, only that he founded one.
+		(alice, bob) = try makeStrangers()
+		try alice.start(with: bob)
+		try bob.start(with: alice)
+		try bob.deliver(to: &alice)
+		try alice.accept(from: bob)
+		#expect(try carried(by: &alice) == first)
+		#expect(try carried(by: &alice) == first)
 	}
 
 	@Test("A mailbox key belongs to the conversation until no delivery to it can be left")
 	func recognizesItsMailboxes() throws {
-		Issue.record("unimplemented")
+		var (alice, bob) = try makeStrangers()
+		#expect(alice.chat.grants.ownMailboxKeys == [MailboxKey(number: 201)])
+		try alice.start(with: bob)
+		#expect(alice.chat.grants.ownMailboxKeys.count == 9)
+		try alice.deliver(to: &bob)
+		try bob.accept(from: alice)
+		try bob.say("Hi")
+		let delivery = try #require(bob.chat.deliveries.first)
+		let body = try #require(delivery.body)
+		let key = try #require(delivery.key)
+		#expect(alice.chat.grants.ownMailboxKeys.contains(key))
+
+		let before = alice
+		alice.chat.receive(
+			body, at: MailboxKey(number: 250), by: alice.scheme(), now: midnight)
+		#expect(try alice.chat.snapshot == before.chat.snapshot)
+		try alice.receive(delivery)
+		#expect(alice.chat.texts == ["Hi"])
+		#expect(alice.chat.grants.ownMailboxKeys.contains(key))
+
+		let expiry = Date(
+			timeIntervalSince1970: TimeInterval(try #require(delivery.grant).expiry))
+		alice.chat.discardExpired(now: expiry + 90 * day - 1)
+		#expect(alice.chat.grants.ownMailboxKeys.contains(key))
+		alice.chat.discardExpired(now: expiry + 90 * day)
+		#expect(alice.chat.grants.ownMailboxKeys == [MailboxKey(number: 201)])
 	}
 
 	@Test(
 		"A Welcome goes through the peer's standing grant if one is held, and otherwise its DID mailbox"
 	)
 	func routesWelcomes() throws {
-		Issue.record("unimplemented")
+		var (alice, bob) = try makeStrangers()
+		func welcome(from side: Side) throws -> (relay: String, key: MailboxKey?) {
+			guard case .welcome(let welcome, let key) = side.chat.deliveries.last else {
+				throw InMemoryScheme.Failure()
+			}
+			return (welcome.relay, key)
+		}
+		try alice.start(with: bob)
+		#expect(try welcome(from: alice) == ("bob.example.com", nil))
+		try alice.deliver(to: &bob)
+		try bob.accept(from: alice)
+
+		try bob.start(with: alice)
+		#expect(
+			try welcome(from: bob) == (
+				"alice.example.com", alice.chat.grants.standingGrant
+			))
+		try bob.deliver(to: &alice)
+		#expect(alice.chat.welcomes.count == 1)
+		#expect(alice.chat.stalledSince == nil)
+
+		// It tells nothing of the grants that Bob has left.
+		try alice.accept(from: bob)
+		try alice.say("Hi")
+		#expect(try alice.chat.deliveries.last?.frame?.grants == [:])
 	}
 
 	@Test(
 		"A Welcome waits if it came through a standing grant or a predecessor's grant or the policy admits it, and is disposed of at an ordinary grant"
 	)
 	func admitsWelcomes() throws {
-		Issue.record("unimplemented")
+		let (founder, stranger) = try makeStrangers()
+		/// Has Bob receive a new Welcome of Alice's by each of `ways`. Returns whether it waits, and
+		/// whether he can accept it though his policy doesn't admit her.
+		func receive(_ ways: (inout Side, Data) -> Void...) throws -> (Bool, Bool) {
+			var (alice, bob) = (founder, stranger)
+			try alice.start(with: bob)
+			guard case .welcome(let welcome, _) = alice.chat.deliveries.last else {
+				throw InMemoryScheme.Failure()
+			}
+			let body = try #require(welcome.deliverableBody(at: midnight))
+			for way in ways {
+				way(&bob, body)
+				try bob.store()
+			}
+			guard let id = bob.chat.welcomes.first?.id else { return (false, false) }
+			let isIn = bob.chat.accept(
+				id, isAdmitted: false, with: alice.records(),
+				as: [bob.member.identity.descriptor],
+				by: bob.scheme(reading: alice),
+				now: midnight)
+			return (true, isIn)
+		}
+		func through(_ route: WelcomeRoute) -> (inout Side, Data) -> Void {
+			{
+				$0.chat.receive(
+					welcome: $1, through: route, by: $0.scheme(), now: midnight)
+			}
+		}
+		func at(_ key: UInt8) -> (inout Side, Data) -> Void {
+			{
+				$0.chat.receive(
+					$1, at: MailboxKey(number: key), by: $0.scheme(),
+					now: midnight)
+			}
+		}
+		/// Has Bob give Alice the grants of the keys from 101.
+		let giveGrants: (inout Side, Data) -> Void = { bob, _ in
+			_ = bob.chat.grants.topUp(from: &bob.pool, now: midnight)
+		}
+
+		#expect(try receive(through(.didMailbox(isAdmitted: true))) == (true, false))
+		#expect(try receive(through(.predecessorGrant)) == (true, true))
+		#expect(try receive(at(202)) == (true, true))
+		let replaceGrant: (inout Side, Data) -> Void = { bob, _ in
+			bob.chat.grants.replaceStandingGrant(
+				with: MailboxKey(number: 203), now: midnight)
+		}
+		#expect(try receive(replaceGrant, at(202)) == (true, true))
+
+		// It is disposed of for good.
+		let admitting = through(.predecessorGrant)
+		#expect(
+			try receive(through(.didMailbox(isAdmitted: false)), admitting) == (
+				false, false
+			))
+		#expect(try receive(giveGrants, at(101), admitting) == (false, false))
 	}
 
 	@Test("A Welcome that was declined, accepted or refused never waits again")

@@ -43,6 +43,7 @@ extension Conversation {
 		if case .accepted(let accepted) = reading {
 			pin = accepted
 		}
+		peerRelay = keyPackage?.relay ?? peerRelay
 		keepKeyPackages(of: records, by: scheme)
 		return (reading, keyPackage)
 	}
@@ -94,14 +95,15 @@ extension Conversation {
 		else { throw ConversationError.noUsableKeyPackage }
 		let introduction = Introduction(
 			grants: next.grants.topUp(from: &nextPool, now: now, minimum: 1),
-			standingGrant: grants.standingGrant)
+			standingGrant: next.grants.standingGrant)
 		guard let introduction else { throw ConversationError.noGrants }
 		let founded = try scheme.makeSession(
 			from: own, to: keyPackage, readAt: records.readAt, introducing: introduction
 		)
 		guard let (session, welcome) = founded else { throw ConversationError.invalidLeaf }
-		next.add(session, now: now)
-		next.deliveries.append(.welcome(welcome, through: nil))
+		next.add(session, introducing: introduction.standingGrant, now: now)
+		next.deliveries.append(
+			.welcome(welcome, through: next.grants.heldStandingGrant(from: peerIndex)))
 		(self, pool) = (next, nextPool)
 	}
 
@@ -144,8 +146,15 @@ extension Conversation {
 	}
 
 	/// Adds a session that was just formed, and makes it the active one.
-	private mutating func add(_ session: OneToOneSession<Group>, now: Date) {
-		let pooled = PooledSession(session: session, formedAt: now, lastUsedAt: now)
+	///
+	/// - Parameter standingGrant: The one in the introduction, if this member founded the session.
+	private mutating func add(
+		_ session: OneToOneSession<Group>, introducing standingGrant: MailboxKey? = nil,
+		now: Date
+	) {
+		let pooled = PooledSession(
+			session: session, formedAt: now, lastUsedAt: now,
+			unansweredGrant: standingGrant)
 		sessions.append(pooled)
 		activeSessionID = pooled.id
 	}

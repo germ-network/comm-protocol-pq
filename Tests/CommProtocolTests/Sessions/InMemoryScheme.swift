@@ -163,6 +163,11 @@ struct InMemoryGroup: SessionGroup {
 		return try protect(frame, committing: own)
 	}
 
+	/// Returns the frame that `body` carries, which anyone can read.
+	static func frame(in body: Data) throws -> Data? {
+		try JSONDecoder().decode(Body.self, from: body).frame
+	}
+
 	mutating func unprotect(_ body: Data) throws -> UnprotectedBody {
 		let body = try JSONDecoder().decode(Body.self, from: body)
 		guard body.groupID == groupID, body.isFromInitiator != isInitiator,
