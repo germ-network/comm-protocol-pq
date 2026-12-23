@@ -1734,7 +1734,9 @@ supply is below half a target of its own choosing, to that target (8 is suggeste
 delivery from a member through the standing grant means that member's slice is
 exhausted, and the issuer tops it up at its next send. A holder uses a member's grants
 soonest-expiring first, and the standing grant when none is left. A grant whose delivery
-was lost stops counting when it expires; no other margin is needed.
+was lost stops counting when it expires; no other margin is needed. An issuer that accepts a
+discontinuous change of a member's identity key takes the member to have lost its grants: it
+gives a full supply, and sends its standing grant again (Section 10.4).
 
 **Minting.** An issuer SHOULD mint grants in batches, ahead of need and at randomized
 times unrelated to any delivery, and draw top-ups from that pool, so that the relay
