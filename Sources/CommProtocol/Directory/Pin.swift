@@ -38,7 +38,7 @@ struct Pin: Codable, Hashable, Sendable {
 	///
 	/// If so, the reader "MUST NOT accept the predecessor protocol, or a classical key on its
 	/// own", and ignores the declaration's contact policy (spec section 7.4).
-	let hasSeenPostQuantumKey: Bool
+	var hasSeenPostQuantumKey: Bool
 }
 
 extension Pin {
