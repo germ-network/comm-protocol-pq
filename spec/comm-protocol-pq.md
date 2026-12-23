@@ -1522,8 +1522,9 @@ Every Content writes one slot's full current state:
 - A receiver MUST key slots by the writing DID, which the session authenticates, together
   with the MessageRef. A write therefore only ever reaches a slot of its own sender, and a
   write naming another member's message, seen or not, cannot claim that member's slot.
-- A receiver shows a message as edited only if it held an earlier version with different
-  content.
+- A receiver shows a message as edited only if it held an earlier version that differs in
+  `body`, `inReplyTo` or `fallback`. A repair has a new `salt`, `sentAt` and `replaces`, and
+  is no edit.
 
 **Lineage order.** The lineages of one DID are ordered by publication: a lineage is newer
 than another if the key record that first carries it comes at a later revision of the
