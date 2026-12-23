@@ -28,6 +28,11 @@ extension Seat {
 	///
 	/// - Parameter pin: The reader's pin for the DID that `descriptor` claims.
 	func binding(under pin: Pin) -> SeatBinding {
-		fatalError("unimplemented")
+		if descriptor == pin.descriptor { return .current }
+		if pin.continuousPredecessors.contains(credential.descriptor) { return .pending }
+		let isLater =
+			descriptor.lineageID == pin.descriptor.lineageID
+			&& descriptor.depth > pin.descriptor.depth
+		return isLater ? .ahead : .broken
 	}
 }

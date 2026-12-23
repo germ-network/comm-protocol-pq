@@ -70,7 +70,20 @@ extension Seat {
 		of view: SeatView, beside other: Seat?,
 		resolving resolve: (IdentityDescriptorRef) -> IdentityDescriptor?
 	) -> SeatVerdict {
-		fatalError("unimplemented")
+		guard let credential = view.checkedCredential,
+			credential.context == .prejoin
+				|| credential.context == .oneToOne(groupID: view.groupID)
+		else { return .invalid }
+		guard let descriptor = resolve(credential.descriptor),
+			descriptor.reference == credential.descriptor
+		else { return .unresolved(credential.descriptor) }
+		guard credential.isSigned(by: descriptor, for: view.key),
+			descriptor.claim != other?.descriptor.claim
+		else { return .invalid }
+		return .valid(
+			Seat(
+				credential: credential, descriptor: descriptor,
+				keyDigests: [view.keyDigest]))
 	}
 
 	/// Checks the leaf that this seat's member moves to in a commit with an UpdatePath.
@@ -86,6 +99,53 @@ extension Seat {
 		to view: SeatView,
 		resolving resolve: (IdentityDescriptorRef) -> IdentityDescriptor?
 	) -> SeatVerdict {
-		fatalError("unimplemented")
+		guard let credential = view.checkedCredential, let currentKey = keyDigests.last
+		else { return .invalid }
+		let key = view.keyDigest
+		let isKept = credential == self.credential
+		if key == currentKey {
+			return isKept && keyDigests.count > 1 ? .valid(self) : .invalid
+		}
+		guard !keyDigests.contains(key) else { return .invalid }
+		if isKept {
+			return .valid(
+				Seat(
+					credential: credential, descriptor: descriptor,
+					keyDigests: keyDigests + [key]))
+		}
+
+		guard credential.descriptor != self.credential.descriptor,
+			credential.context == .oneToOne(groupID: view.groupID)
+		else { return .invalid }
+		guard let successor = resolve(credential.descriptor),
+			successor.reference == credential.descriptor
+		else { return .unresolved(credential.descriptor) }
+		guard credential.isSigned(by: successor, for: view.key),
+			successor.claim == descriptor.claim,
+			successor.lineageID == descriptor.lineageID,
+			successor.depth > descriptor.depth
+		else { return .invalid }
+		return .valid(
+			Seat(
+				credential: credential, descriptor: successor,
+				keyDigests: keyDigests + [key]))
+	}
+}
+
+extension SeatView {
+	/// The leaf's credential, or `nil` if the leaf breaks a rule that needs neither the
+	/// credential's descriptor nor the leaf's seat.
+	fileprivate var checkedCredential: LeafCredential? {
+		guard requiredCredentialTypes.contains(credentialType),
+			let credential = try? StrictCBOR.decodeCanonical(
+				LeafCredential.self, from: credential),
+			credential.descriptor.suite.credentialType == credentialType,
+			credential.leafKeyScheme == keyScheme
+		else { return nil }
+		return credential
+	}
+
+	fileprivate var keyDigest: Data {
+		Data(SHA256.hash(data: key))
 	}
 }
