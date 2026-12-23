@@ -548,8 +548,9 @@ chain = Hash_s("comm-protocol/succession-chain/1"; proof_1, …, proof_n)
 `identityDescriptor`, and `collection` and `rkey` are the record's own collection NSID and
 record key.
 
-A writer MUST keep the newest hop. How many older ones to keep is its choice. Keeping hops
-lets readers that were offline link their pin to the current descriptor.
+A writer MUST keep the newest hop. How many older ones to keep is its choice, except during
+the transition, when every hop stays (Section 7.2). Keeping hops lets readers that were
+offline link their pin to the current descriptor.
 
 #### 6.1.3. KeyPackage record
 
@@ -927,7 +928,10 @@ the classical key is valid (Section 7.4). `Z` names no authority, so the hop is 
 on the proof alone. The hop is carried in the key record's `succession` list like any
 other. While the transition lasts (Section 7.3), the owner MUST keep it there, so that the
 classical key can be judged (Section 7.4) and a reader pinned to the classical key sees a
-continuous change. After the transition it ages out by trimming.
+continuous change. Every later hop then stays too, since each leads to the next (Section 6.2).
+The lexicon's limit of 64 hops therefore caps a lineage at 64 successions until the transition
+ends; an owner that needs more starts a new lineage. After the transition the hops age out by
+trimming.
 
 ### 7.3. The Transition
 
