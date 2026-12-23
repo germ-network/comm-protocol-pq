@@ -243,6 +243,33 @@ struct StreamBookTests {
 		#expect(book.view(of: 1)?.ordinal == 3)
 	}
 
+	@Test("A frame ranks in the same view whether it came before or after its view was closed")
+	func ranksLateFramesInTheirView() {
+		Issue.record("unimplemented")
+	}
+
+	@Test("After two reopenings in one lineage, a late frame ranks by its session's descriptor")
+	func ranksLateFramesAcrossReopenings() {
+		Issue.record("unimplemented")
+	}
+
+	@Test("A change accepted before any frame came still ranks the old stream's late frames")
+	func ranksLateFramesOfStreamsThatNeverSent() {
+		Issue.record("unimplemented")
+	}
+
+	@Test("A stored closed view keeps its rank and none of the numbers it took")
+	func forgetsNumbersOfClosedViews() throws {
+		Issue.record("unimplemented")
+	}
+
+	@Test(
+		"A sender has no view before its first frame, nor in a lineage that was never accepted"
+	)
+	func givesNoViewToUnknownLineages() {
+		Issue.record("unimplemented")
+	}
+
 	@Test(
 		"A stored book goes on where it was, with a reopened view still refusing old sessions"
 	)

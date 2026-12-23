@@ -93,6 +93,17 @@ struct StreamBook: Codable, Sendable {
 		views[member]
 	}
 
+	/// Returns the ordinal of the view that `sender`'s frames belong to, or `nil` if this member
+	/// never accepted `sender`'s lineage. Call it after `receive`, which opens the first view.
+	///
+	/// For a frame that `receive` took, that is the current view. For one it refused, it is the
+	/// closed view that would have taken it, so a frame ranks the same whether it came before or
+	/// after the change that closed its view. This rests on a replaced lineage never coming back,
+	/// and on `restartStream` having recorded every change.
+	func viewOrdinal(for sender: SenderContext) -> UInt64? {
+		fatalError("not implemented")
+	}
+
 	/// Records the frame numbered `seq` in the current view of its sender's stream.
 	///
 	/// A frame whose number was already taken is taken too: "a frame with a wrong `seq` must not
@@ -119,8 +130,10 @@ struct StreamBook: Codable, Sendable {
 	/// Records that this member accepted a discontinuous change of `member`'s identity key: closes
 	/// the current view and opens an empty one.
 	///
-	/// Call this and `GrantBook.restartStream(of:)` once for each accepted change, before reading
-	/// anything the new identity key sent.
+	/// Call this and `GrantBook.restartStream(of:)` once for each accepted change, in the order
+	/// accepted and in every cohort with that DID, before reading anything the new identity key
+	/// sent. Call it even if no frame ever came, so that the old stream's late frames keep their
+	/// place.
 	///
 	/// - Parameters:
 	///   - oldLineage: The lineage of the descriptor that was replaced, whether or not a frame of
