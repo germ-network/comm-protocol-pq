@@ -1355,6 +1355,12 @@ frame's `acks`, `grants` or `standingGrant`: whoever holds the replaced key can 
 it, and could otherwise settle frames that were sent to the new key. Whether to show its
 `content`, in the thread it names, is the application's to decide.
 
+The same holds once the sender's seat in a session presents a descriptor that is neither the
+DID's current one, nor a predecessor to which the change is continuous, nor a later one of its
+lineage (Section 5.3). A removed device can cause this by committing to a successor of its own
+making, which MLS accepts (Section 8.4). The session is then over, as after a discontinuous
+change, even if the seat later presents the current descriptor.
+
 ### 9.3. Acknowledgement and Confirmation
 
 Entry `acks[i]` describes the stream of the member with index `i`, under the lineage that
