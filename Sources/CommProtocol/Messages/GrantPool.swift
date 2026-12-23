@@ -12,11 +12,13 @@ import Foundation
 public struct GrantPool: Codable, Sendable {
 	/// The relay the issuer's KeyPackage record names, where new grants are minted.
 	public private(set) var relay: String
+	/// The standing grants not yet given to a cohort, which a new relay has to register too.
 	public private(set) var standingGrants: [MailboxKey] = []
 	private var grants: [Grant] = []
 	/// The latest expiry minted at each relay, 0 if none was.
 	private var lastExpiries: [String: UInt64]
 
+	/// Creates an empty pool for grants minted at `relay`.
 	public init(relay: String) {
 		self.relay = relay
 		lastExpiries = [relay: 0]

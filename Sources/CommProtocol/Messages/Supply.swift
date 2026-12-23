@@ -2,8 +2,10 @@ import Foundation
 
 /// The grants one sender hands one member, on the wire grouped by host and then by expiry.
 public struct Supply: Hashable, Sendable {
+	/// The grants, in the order they are handed over.
 	public let grants: [Grant]
 
+	/// Creates a supply of `grants`.
 	public init(_ grants: [Grant]) {
 		self.grants = grants
 	}
