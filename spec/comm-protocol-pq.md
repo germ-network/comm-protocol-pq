@@ -661,7 +661,8 @@ reads, a reader:
    the blocks on the path from the commit's root to the record. A reader MUST NOT accept a
    record delivered only as JSON.
 2. MUST resolve the DID document and verify the commit's signature against the document's
-   `#atproto` signing key, and check that the commit's `did` is the DID being read.
+   `#atproto` signing key, and check that the commit's `did` is the DID being read and that
+   its `rev` is a TID.
 3. MUST verify the inclusion proof: walk the repository's Merkle Search Tree from the
    commit's root to the record's path, checking each block against its CID, and use the
    record bytes the proof reaches. A valid proof of absence shows the record does not
