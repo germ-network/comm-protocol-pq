@@ -14,7 +14,7 @@ public struct SlimKeyPackageRef: Hashable, Sendable {
 /// The record that publishes a KeyPackage and the relay to deliver to, with the fields it
 /// carries.
 ///
-/// Nothing about them is checked. See `isSigned(by:reference:in:)`.
+/// Nothing about them is checked, not even the signature.
 public struct KeyPackageRecord: Hashable, Sendable {
 	/// The SlimMLS KeyPackage.
 	public let keyPackage: Data
