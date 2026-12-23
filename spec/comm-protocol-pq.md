@@ -1088,6 +1088,13 @@ accept the Welcome unless the KeyPackage's record passes the checks of Section 6
 the initiator's current descriptor. It reads the initiator's key record again when it
 accepts, and checks the KeyPackage record it kept under the descriptor it then finds.
 
+**The recipient's KeyPackage.** A Welcome may be sealed to a KeyPackage that the recipient has
+replaced, as long as it keeps the private keys (Section 6.1.3). If that KeyPackage names an
+earlier descriptor of the recipient's current lineage, the recipient can accept, and its seat
+takes up the current descriptor at its next commit. If it names a descriptor of another
+lineage, the recipient MUST refuse the Welcome: its seat could never take up the current
+descriptor (Section 8.4).
+
 An initiator that takes up a new descriptor SHOULD found one new session, with its new
 KeyPackage, with each recipient that has not answered in the initiator's active session with
 it, since the recipient will not accept the earlier Welcome. Frames sent in the earlier
