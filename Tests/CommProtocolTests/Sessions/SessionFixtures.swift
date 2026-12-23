@@ -108,11 +108,12 @@ struct Side {
 	/// Founds a session with the other, whose Welcome says `text` if there is one.
 	@discardableResult
 	mutating func start(
-		with other: Side, saying text: String? = nil, at now: Date = midnight
+		with other: Side, saying text: String? = nil, in thread: ThreadID? = nil,
+		at now: Date = midnight
 	) throws -> MessageRef? {
 		let reference = try chat.startSession(
 			with: other.records(at: now), from: member.published,
-			sending: text.map { .text($0) }, drawingOn: &pool,
+			sending: text.map { .text($0) }, in: thread, drawingOn: &pool,
 			by: scheme(reading: other), now: now)
 		try store()
 		return reference
@@ -360,6 +361,13 @@ extension Delivery {
 			welcome.deliverableBody(at: midnight)
 		} else {
 			nil
+		}
+	}
+
+	/// Returns what a Welcome that `side` can open says of its founder.
+	func introduction(openedBy side: Side) throws -> Introduction? {
+		try welcomeBody.flatMap(side.scheme().inspect).map {
+			try StrictCBOR.decode(Introduction.self, from: $0.introduction)
 		}
 	}
 
