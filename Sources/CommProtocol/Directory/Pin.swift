@@ -47,6 +47,12 @@ extension Pin {
 	///
 	/// - Parameter pin: The stored pin of the DID, if there is one. The new pin keeps nothing of it.
 	init?(classical descriptor: IdentityDescriptor, replacing pin: Pin?) {
-		fatalError("unimplemented")
+		guard descriptor.key.suite == .suite0, pin?.hasSeenPostQuantumKey != true else {
+			return nil
+		}
+		self.init(
+			descriptor: descriptor, continuousPredecessors: [], keyRecord: nil,
+			keyPackageRecord: nil, formatVersion: 0, revision: nil,
+			supersededLineages: [], hasSeenPostQuantumKey: false)
 	}
 }
