@@ -103,6 +103,7 @@ struct LeafCredentialTests {
 				IdentityDescriptor.self, from: vector.descriptor.bytes)
 			let credential = try StrictCBOR.decodeCanonical(
 				LeafCredential.self, from: vector.encoded.bytes.asSlice)
+			#expect(try signingKey(vector.seed.bytes).verifyingKey == descriptor.key)
 			#expect(credential.descriptor == descriptor.reference)
 			#expect(try credential.context == vector.context)
 			#expect(credential.leafKeyScheme == vector.leafKeyScheme)
@@ -246,6 +247,7 @@ struct LeafCredentialTests {
 		expectMalformed(after: [
 			[3: -1], [3: -0x0906], [3: 65536], [3: 0x1_0905],
 			[2: .map([(1, .bytes(group))])], [2: [1, .bytes(group), 0]],
+			[1: .text(reference)], [2: [1, .text("group")]], [4: .text(signature)],
 		])
 		for number in 1...4 {
 			let missing = CBORItem.sortedMap(good.filter { $0.key != number }).encoding
@@ -265,7 +267,6 @@ struct LeafCredentialTests {
 
 		let changes: [[Int: CBORItem]] = [
 			[5: .null], [-1: .null],
-			[1: .text(reference)], [2: [1, .text("group")]], [4: .text(signature)],
 			// 0x0905 in four bytes.
 			[3: .encoded(Data([0x1a, 0, 0, 0x09, 0x05]))],
 		]
