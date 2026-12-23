@@ -1908,8 +1908,8 @@ discontinuous change (Section 5.3).
   are frozen per suite; unknown keys make them invalid.
 - **Records.** Key and KeyPackage records grow by per-version signatures (Section 6.1.1).
   Fields outside every known signature are not read.
-- **Application objects.** CohortEnvelope, Ack, Content, Body, Attachment and AudioParams
-  ignore unknown keys. Content's negative-integer keys are for private use.
+- **Application objects.** Introduction, CohortEnvelope, Ack, Content, Body, Attachment and
+  AudioParams ignore unknown keys. Content's negative-integer keys are for private use.
 - **Content types** get new codes; none is ever named by a media type string on the wire.
   An unknown type is shown by its `fallback`.
 - **Contact policy.** A new social graph gets its own collection. A record with an
