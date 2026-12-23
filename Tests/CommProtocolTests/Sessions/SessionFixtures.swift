@@ -220,6 +220,20 @@ extension Delivery {
 		if case .message(let body, _) = self { body } else { nil }
 	}
 
+	/// The frame of a message.
+	var frame: CohortEnvelope? {
+		get throws {
+			try body.flatMap(InMemoryGroup.frame).map {
+				try StrictCBOR.decode(CohortEnvelope.self, from: $0)
+			}
+		}
+	}
+
+	/// The grant that a message uses.
+	var grant: Grant? {
+		if case .message(_, .grant(let grant)) = self { grant } else { nil }
+	}
+
 	/// The key of the mailbox it goes to, or `nil` for a DID mailbox.
 	var key: MailboxKey? {
 		switch self {
