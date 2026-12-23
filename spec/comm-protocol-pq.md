@@ -1817,6 +1817,8 @@ session without the DID mailbox.
   acknowledgement covers the replacement, or the absence horizon (Section 10.6) passes. A
   succession of either party does not by itself call for a replacement: a standing grant
   lets its holder deliver, never fetch.
+- A holder keeps the key from the frame with the highest `seq` in the issuer's current
+  stream. A key from an Introduction never displaces one from a frame of the same lineage.
 - It is honoured across any succession of the holder, continuous or not. It authenticates
   nothing; whatever arrives through it is judged on its own.
 - A delivery to it is not subject to contact policy, and may carry a Welcome. The
@@ -2210,7 +2212,7 @@ protocol limits both in these places:
   sender sends, so delivered status is wrong or stops until the sender starts a new lineage.
   Only a new session then moves the receiver's active session (Section 8.5). A forged write
   to an existing slot also outranks the sender's later writes to it (Section 9.4), so those
-  are not shown.
+  are not shown, and a forged standing grant outranks its later ones (Section 10.4).
 
 Grants and standing grants (Section 10) have neither property by design. They only admit
 messages to a mailbox and forge nothing. A removed device keeps those it holds, and can
