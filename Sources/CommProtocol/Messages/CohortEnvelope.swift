@@ -50,14 +50,12 @@ extension CohortEnvelope: Codable {
 	init(from decoder: any Decoder) throws {
 		let container = try decoder.integerKeyedContainer(keyedBy: CodingKeys.self)
 		seq = try container.decode(UInt64.self, forKey: .seq)
-		acks =
-			try container.decodeOptional(MemberMap<Ack>.self, forKey: .acks)?.values
-			?? [:]
-		content = try container.decodeOptional(ByteString.self, forKey: .content)?.bytes
+		acks = try container.decodeMemberMap(Ack.self, forKey: .acks)
+		content =
+			container.contains(.content)
+			? try container.superDecoder(forKey: .content).byteString() : nil
 		thread = try container.decodeOptional(ThreadID.self, forKey: .thread)
-		grants =
-			try container.decodeOptional(MemberMap<Supply>.self, forKey: .grants)?
-			.values ?? [:]
+		grants = try container.decodeMemberMap(Supply.self, forKey: .grants)
 		standingGrant = try container.decodeOptional(
 			MailboxKey.self, forKey: .standingGrant)
 	}
@@ -66,12 +64,12 @@ extension CohortEnvelope: Codable {
 		var container = encoder.container(keyedBy: CodingKeys.self)
 		try container.encode(seq, forKey: .seq)
 		if !acks.isEmpty {
-			try container.encode(MemberMap(acks), forKey: .acks)
+			try container.encode(acks, forKey: .acks)
 		}
 		try container.encodeIfPresent(content, forKey: .content)
 		try container.encodeIfPresent(thread, forKey: .thread)
 		if !grants.isEmpty {
-			try container.encode(MemberMap(grants), forKey: .grants)
+			try container.encode(grants, forKey: .grants)
 		}
 		try container.encodeIfPresent(standingGrant, forKey: .standingGrant)
 	}
@@ -101,7 +99,9 @@ extension Ack: Codable {
 	init(from decoder: any Decoder) throws {
 		let container = try decoder.integerKeyedContainer(keyedBy: CodingKeys.self)
 		let high = try container.decode(UInt64.self, forKey: .high)
-		let bitmap = try container.decodeOptional(ByteString.self, forKey: .bitmap)?.bytes
+		let bitmap =
+			container.contains(.bitmap)
+			? try container.superDecoder(forKey: .bitmap).byteString() : nil
 		guard let ack = Self(high: high, bitmap: bitmap) else {
 			throw DecodingError.dataCorruptedError(
 				forKey: .bitmap, in: container,
@@ -141,82 +141,27 @@ extension ThreadID: Codable {
 	}
 }
 
-/// The wire form of values by member index: `{ + uint => Value }`.
-///
-/// `[UInt64: Value]` would encode as an array, since only `Int` and `String` keys make a map.
-struct MemberMap<Value: Codable>: Codable {
-	let values: [UInt64: Value]
-
-	init(_ values: [UInt64: Value]) {
-		self.values = values
-	}
-
-	/// Throws if the map is empty or has a key that is negative or does not fit an `Int`, which
-	/// swift-cbor cannot read.
-	init(from decoder: any Decoder) throws {
-		let container = try decoder.integerKeyedContainer(keyedBy: Index.self)
-		guard !container.allKeys.isEmpty else {
-			throw DecodingError.dataCorrupted(
-				.init(
-					codingPath: decoder.codingPath,
-					debugDescription: "A map by member index is not empty."))
-		}
-		var values: [UInt64: Value] = [:]
-		for index in container.allKeys {
-			guard let member = UInt64(exactly: index.value) else {
-				throw DecodingError.dataCorruptedError(
-					forKey: index, in: container,
-					debugDescription: "A member index is not negative.")
-			}
-			values[member] = try container.decode(Value.self, forKey: index)
-		}
-		self.values = values
-	}
-
-	func encode(to encoder: any Encoder) throws {
-		var container = encoder.container(keyedBy: Index.self)
-		for (member, value) in values {
-			guard let index = Int(exactly: member) else {
-				throw EncodingError.invalidValue(
-					member,
-					.init(
-						codingPath: encoder.codingPath,
-						debugDescription: "A member index fits an Int."))
-			}
-			try container.encode(value, forKey: Index(intValue: index))
-		}
-	}
-
-	private struct Index: CodingKey {
-		let value: Int
-
-		init(intValue: Int) {
-			value = intValue
-		}
-
-		init?(stringValue: String) {
-			guard let value = Int(stringValue) else { return nil }
-			self.value = value
-		}
-
-		var intValue: Int? { value }
-		var stringValue: String { String(value) }
-	}
-}
-
-private struct ByteString: Decodable {
-	let bytes: Data
-
-	init(from decoder: any Decoder) throws {
-		bytes = try decoder.byteString()
-	}
-}
-
 extension KeyedDecodingContainer {
 	/// Returns `nil` only if `key` is absent, where `decodeIfPresent` also reads null and
 	/// undefined as absent.
 	fileprivate func decodeOptional<T: Decodable>(_ type: T.Type, forKey key: Key) throws -> T?
 	{
 		contains(key) ? try decode(type, forKey: key) : nil
+	}
+
+	/// Decodes `{ + uint => Value }`, or returns an empty dictionary if the key is absent.
+	///
+	/// swift-cbor writes and reads any dictionary as a map; other coders use an array for this one.
+	fileprivate func decodeMemberMap<Value: Decodable>(
+		_ type: Value.Type, forKey key: Key
+	) throws -> [UInt64: Value] {
+		guard contains(key) else { return [:] }
+		let values = try decode([UInt64: Value].self, forKey: key)
+		guard !values.isEmpty else {
+			throw DecodingError.dataCorruptedError(
+				forKey: key, in: self,
+				debugDescription: "A map by member index is not empty.")
+		}
+		return values
 	}
 }

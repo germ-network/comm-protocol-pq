@@ -31,7 +31,8 @@ struct SenderContext: Hashable, Sendable {
 	/// move to a later descriptor; this does not follow it.
 	///
 	/// Within a lineage it orders descriptors: a session is only formed with the descriptor that
-	/// is current for the reader, which rejects "same lineage, equal or lower depth".
+	/// is current for the reader in its suite, and the reader rejects "same lineage, equal or
+	/// lower depth".
 	let formationDepth: UInt64
 }
 

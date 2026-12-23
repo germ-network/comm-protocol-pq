@@ -125,9 +125,7 @@ struct CohortEnvelopeTests {
 		let ack = map([1, 1])
 		// [["a", [[1, [key]]]]]
 		let supply: [UInt8] = [0x81, 0x82, 0x61, 0x61, 0x81, 0x82, 1, 0x81] + zeros(32)
-		// A member index of 8 bytes.
-		let largest: [UInt8] = [0x1b, 0x7f] + [UInt8](repeating: 0xff, count: 7)
-		let tooLarge: [UInt8] = [0x1b, 0x80] + [UInt8](repeating: 0, count: 7)
+		let largest: [UInt8] = [0x1b] + [UInt8](repeating: 0xff, count: 8)
 
 		let wellFormed: [(String, [UInt8])] = [
 			("only seq", map(seq)),
@@ -149,6 +147,15 @@ struct CohortEnvelopeTests {
 		for (name, encoded) in wellFormed {
 			#expect(throws: Never.self, "\(name)") { try decode(encoded) }
 		}
+		#expect(
+			try decode(map(seq, [2] + map(largest + ack))).acks
+				== [.max: Ack(high: 1, bitmap: nil)])
+		let frame = CohortEnvelope(
+			seq: 1, content: Data([0]),
+			acks: [.max: try #require(Ack(high: 1, bitmap: nil))])
+		#expect(
+			try StrictCBOR.decode(CohortEnvelope.self, from: StrictCBOR.encode(frame))
+				== frame)
 		// A supply skips what it cannot decode, so decoding alone does not show it well formed.
 		#expect(try decode(map(seq, [5] + map([0] + supply))).grants[0]?.grants.count == 1)
 
@@ -160,12 +167,13 @@ struct CohortEnvelopeTests {
 			("a text key", map(seq, [0x61, 0x33, 0x41, 0x61])),
 			("a negative member index in acks", map(seq, [2] + map([0x20] + ack))),
 			("a text member index in acks", map(seq, [2] + map([0x61, 0x30] + ack))),
-			("a member index too large", map(seq, [2] + map(tooLarge + ack))),
 			("a negative member index in grants", map(seq, [5] + map([0x20] + supply))),
 			(
 				"a text member index in grants",
 				map(seq, [5] + map([0x61, 0x30] + supply))
 			),
+			("acks as an array", map(seq, [2, 0x82, 0] + ack)),
+			("grants as an array", map(seq, [5, 0x82, 0] + supply)),
 			("empty acks", map(seq, [2] + map())),
 			("empty grants", map(seq, [5] + map())),
 			("an empty supply", map(seq, [5] + map([0, 0x80]))),
@@ -211,11 +219,6 @@ struct CohortEnvelopeTests {
 		for (name, encoded) in malformed {
 			#expect(throws: DecodingError.self, "\(name)") { try decode(encoded) }
 		}
-
-		let unencodable = CohortEnvelope(
-			seq: 1, content: Data(),
-			acks: [1 << 63: try #require(Ack(high: 1, bitmap: nil))])
-		#expect(throws: EncodingError.self) { try StrictCBOR.encode(unencodable) }
 	}
 
 	@Test("An acknowledgement's bitmap is 1 to 128 bytes, and a thread id is 16")
