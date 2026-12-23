@@ -36,7 +36,7 @@ public struct GrantBook: Codable, Sendable {
 	private var members: [UInt64: Member]
 	private var standingGrantIsFirst = true
 	/// The first frame that carried `standingGrant` since it, or a member's lineage, last
-	/// changed. Every later one carries it too, until every member holds it.
+	/// changed. Every later one carries it too, until every member holds it and this is `nil`.
 	private var firstCarryingSeq: UInt64?
 	private var replaced: [ReplacedStandingGrant] = []
 
@@ -100,12 +100,19 @@ public struct GrantBook: Codable, Sendable {
 	///
 	/// Every frame this member sends has to ask, and carry the answer.
 	public mutating func includeStandingGrant(inFrame seq: UInt64) -> MailboxKey? {
-		fatalError("unimplemented")
+		let everyMemberJoined = members.values.allSatisfy(\.hasJoined)
+		guard !everyMemberConfirmed, !(standingGrantIsFirst && everyMemberJoined) else {
+			firstCarryingSeq = nil
+			return nil
+		}
+		firstCarryingSeq = firstCarryingSeq ?? seq
+		return standingGrant
 	}
 
 	/// Records that `member` joined a session whose Introduction carried `key`.
 	public mutating func recordJoin(by member: UInt64, introducedWith key: MailboxKey) {
-		fatalError("unimplemented")
+		guard key == standingGrant else { return }
+		members[member]?.hasJoined = true
 	}
 
 	/// Records that this member's frame numbered `seq` became confirmed for `member`.
@@ -116,30 +123,45 @@ public struct GrantBook: Codable, Sendable {
 	public mutating func recordConfirmation(
 		ofFrame seq: UInt64, by member: UInt64
 	) {
-		fatalError("unimplemented")
+		guard let firstCarryingSeq, seq >= firstCarryingSeq else { return }
+		members[member]?.hasConfirmed = true
 	}
 
 	/// Replaces this member's standing grant with one taken from the pool.
 	public mutating func replaceStandingGrant(with key: MailboxKey, now: Date) {
 		replaced.append(ReplacedStandingGrant(key: standingGrant, replacedAt: now))
 		standingGrant = key
+		standingGrantIsFirst = false
+		firstCarryingSeq = nil
+		for index in members.keys {
+			members[index]?.hasJoined = false
+			members[index]?.hasConfirmed = false
+		}
 	}
 
 	/// The standing grants that have to be registered at this member's relay: the current one,
 	/// and those replaced and not yet unregistered.
 	public var registeredStandingGrants: [MailboxKey] {
-		fatalError("unimplemented")
+		[standingGrant] + replaced.map(\.key)
 	}
 
 	/// Returns the replaced standing grants to unregister: all of them once every member has
-	/// confirmed a frame that carried the current one, otherwise those replaced an absence horizon ago.
+	/// confirmed a frame that carried the current one, otherwise those replaced an absence
+	/// horizon ago.
 	public func standingGrantsToUnregister(now: Date) -> [MailboxKey] {
-		fatalError("unimplemented")
+		replaced.filter {
+			everyMemberConfirmed
+				|| now.timeIntervalSince($0.replacedAt) >= Retention.absenceHorizon
+		}.map(\.key)
 	}
 
 	/// Forgets a replaced standing grant that the relay no longer accepts.
 	public mutating func forgetReplacedStandingGrant(_ key: MailboxKey) {
-		fatalError("unimplemented")
+		replaced.removeAll { $0.key == key }
+	}
+
+	private var everyMemberConfirmed: Bool {
+		members.values.allSatisfy(\.hasConfirmed)
 	}
 
 	// MARK: Holding others' grants
@@ -215,8 +237,12 @@ public struct GrantBook: Codable, Sendable {
 	/// standing grant again. What is held from it stays until its new stream or Introduction
 	/// replaces it. Pass in nothing further from the old stream.
 	public mutating func restartStream(of member: UInt64) {
+		guard members[member] != nil else { return }
 		members[member]?.issued = []
 		members[member]?.heldStandingGrantSeq = 0
+		members[member]?.hasJoined = false
+		members[member]?.hasConfirmed = false
+		firstCarryingSeq = nil
 	}
 }
 
