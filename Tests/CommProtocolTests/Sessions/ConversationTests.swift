@@ -330,12 +330,12 @@ struct ConversationTests {
 		#expect(alice.chat.peerRelay == "bob.example.com")
 		try alice.say("Hello?")
 
-		// It tells the same if what it brought has to wait.
+		// A body that no session opens tells nothing of what Alice has left.
 		let bobs = bob.chat.grants.standingGrant
 		bob.chat.receive(Data("later".utf8), at: bobs, by: bob.scheme(), now: midnight)
 		#expect(bob.chat.stalledSince != nil)
 		try bob.say("Here")
-		#expect(try bob.chat.deliveries.last?.frame?.grants[0]?.grants.count == 8)
+		#expect(try bob.chat.deliveries.last?.frame?.grants == [:])
 	}
 
 	@Test(
@@ -464,9 +464,9 @@ struct ConversationTests {
 				way(&bob, body)
 				try bob.store()
 			}
-			guard let id = bob.chat.welcomes.first?.id else { return (false, false) }
+			guard let welcome = bob.chat.welcomes.first else { return (false, false) }
 			let isIn = bob.chat.accept(
-				id, isAdmitted: false, with: alice.records(),
+				welcome, isAdmitted: false, with: alice.records(),
 				as: [bob.member.identity.descriptor],
 				by: bob.scheme(reading: alice),
 				now: midnight)
@@ -528,18 +528,25 @@ struct ConversationTests {
 		let declined = try receiveWelcome()
 		try bob.receive(declined)
 		#expect(bob.chat.welcomes.count == 1)
-		bob.chat.decline(Data("another".utf8))
-		#expect(bob.chat.welcomes.count == 1)
-		bob.chat.decline(try #require(bob.chat.welcomes.first).id)
+		let pending = try #require(bob.chat.welcomes.first)
+		bob.chat.decline(pending)
 		try expectForgotten(declined)
 		#expect(bob.chat.needsSession)
 
 		let refused = try receiveWelcome()
-		let id = try #require(bob.chat.welcomes.first).id
-		let isAccepted = bob.chat.accept(
-			id, isAdmitted: false, with: alice.records(),
-			as: [bob.member.identity.descriptor], by: bob.scheme(reading: alice),
-			now: midnight)
+		/// Has Bob accept `welcome`. Returns whether he is in its session.
+		func accept(_ welcome: PendingWelcome, isAdmitted: Bool) -> Bool {
+			bob.chat.accept(
+				welcome, isAdmitted: isAdmitted, with: alice.records(),
+				as: [bob.member.identity.descriptor],
+				by: bob.scheme(reading: alice), now: midnight)
+		}
+		// One that is gone stands for no other.
+		bob.chat.decline(pending)
+		var isAccepted = accept(pending, isAdmitted: true)
+		#expect(!isAccepted)
+		#expect(bob.chat.welcomes.count == 1)
+		isAccepted = accept(try #require(bob.chat.welcomes.first), isAdmitted: false)
 		#expect(!isAccepted)
 		try expectForgotten(refused)
 		#expect(bob.chat.needsSession)

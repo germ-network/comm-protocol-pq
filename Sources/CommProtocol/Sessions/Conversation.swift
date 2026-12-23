@@ -204,6 +204,8 @@ public struct PendingWelcome: Codable, Identifiable, Sendable {
 /// It is kept whole, not opened: whatever it would change, the peer's leaf included, waits with it.
 struct HeldBody: Codable, Sendable {
 	let body: Data
+	/// The key of the mailbox it came to.
+	let key: MailboxKey
 	let receivedAt: Date
 }
 
@@ -217,13 +219,15 @@ public enum Delivery: Codable, Hashable, Sendable {
 	/// `nil`, the peer's DID mailbox.
 	///
 	/// If the relay refuses it, try again or start another session. Leave it here until then: once it
-	/// is too late to deliver it, `discardExpired` removes it, and `needsSession` is true.
+	/// is too late to deliver it, `discardExpired` removes it, and `needsSession` is then true if that
+	/// session was the active one.
 	case welcome(OutgoingWelcome, through: MailboxKey?)
 }
 
 /// What this member knows of the fate of a message it sent.
 public enum DeliveryState: String, Codable, Sendable {
-	/// Nothing yet. It stays so if the peer's identity key changes with no proof of continuity.
+	/// Nothing yet. It stays so if the peer's identity key changes with no proof of continuity, and
+	/// also after this member starts a new lineage.
 	case sent
 	/// The peer has it.
 	case delivered

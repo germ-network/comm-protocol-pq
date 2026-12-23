@@ -113,11 +113,16 @@ struct Side {
 	}
 
 	/// Accepts the oldest pending Welcome.
+	///
+	/// - Parameter own: This member's descriptors, or `nil` for all it ever had.
 	@discardableResult
-	mutating func accept(from other: Side, at now: Date = midnight) throws -> Bool {
+	mutating func accept(
+		from other: Side, as own: [IdentityDescriptor]? = nil, at now: Date = midnight
+	) throws -> Bool {
 		let isAccepted = chat.accept(
-			try #require(chat.welcomes.first).id, isAdmitted: true,
-			with: other.records(at: now), as: members.map(\.identity.descriptor),
+			try #require(chat.welcomes.first), isAdmitted: true,
+			with: other.records(at: now),
+			as: own ?? members.map(\.identity.descriptor),
 			by: scheme(reading: other), now: now)
 		try store()
 		return isAccepted
@@ -181,8 +186,9 @@ struct Side {
 		try replaceKeyPackage(of: successor)
 	}
 
-	/// Goes on under a new identity key that nothing links to the one before, and publishes it.
-	mutating func startLineage(seed: UInt8, standingGrant: UInt8) throws {
+	/// Publishes a new identity key that nothing links to the one before. The conversation doesn't
+	/// know of it yet.
+	mutating func publishLineage(seed: UInt8) throws {
 		let identity = try Identity(
 			seed: Data(repeating: seed, count: 32),
 			claim: member.identity.descriptor.claim)
@@ -190,9 +196,14 @@ struct Side {
 		revision += 1
 		keyRecord = try identity.keyRecord(at: revision)
 		try replaceKeyPackage(of: identity)
+	}
+
+	/// Goes on under a new identity key that nothing links to the one before, and publishes it.
+	mutating func startLineage(seed: UInt8, standingGrant: UInt8) throws {
+		try publishLineage(seed: seed)
 		chat.startLineage(
-			as: identity.descriptor, standingGrant: MailboxKey(number: standingGrant),
-			now: midnight)
+			as: member.identity.descriptor,
+			standingGrant: MailboxKey(number: standingGrant), now: midnight)
 		try store()
 	}
 
@@ -346,6 +357,11 @@ extension Delivery {
 	/// The grant that a message uses.
 	var grant: Grant? {
 		if case .message(_, .grant(let grant)) = self { grant } else { nil }
+	}
+
+	/// The same message, sent through the standing grant `key`.
+	func redirected(to key: MailboxKey) throws -> Delivery {
+		.message(try #require(body), to: .standingGrant(key))
 	}
 
 	/// The key of the mailbox it goes to, or `nil` for a DID mailbox.

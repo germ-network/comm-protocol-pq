@@ -8,7 +8,8 @@ extension Conversation {
 	///
 	/// If the peer's identity key changed discontinuously, this accepts the change: nothing is sent
 	/// in the sessions with the old key any more, `keyChangeNotice` is set, and `needsSession` is
-	/// true.
+	/// true. Whoever holds the old key still knows this member's standing grant, so replace it with
+	/// `grants.replaceStandingGrant(with:now:)`.
 	///
 	/// Call it when `stalledSince` or a pending Welcome asks for it, when the user opens the
 	/// conversation, and in any case before `startSession` if the last reading was `unendorsed` or
@@ -115,7 +116,8 @@ extension Conversation {
 	///   - records: The peer's records, read for this call. They are used as in `refresh`.
 	///   - own: This member's current KeyPackage, read through its own key monitors.
 	///   - pool: Gives the peer grants. Store it no later than the conversation.
-	/// - Throws: `ConversationError`, or an error of the scheme.
+	/// - Throws: `ConversationError`, or an error of the scheme. Then nothing that the records said is
+	///   kept either, not even a change of the peer's identity key, so call `refresh` with them.
 	public mutating func startSession(
 		with records: PeerRecords, from own: CurrentKeyPackage,
 		drawingOn pool: inout GrantPool, by scheme: some SessionScheme<Group>, now: Date
@@ -145,21 +147,26 @@ extension Conversation {
 	///   - isAdmitted: Whether this member's contact policy admits the peer now. It doesn't matter
 	///     for a Welcome that came through a standing grant or a predecessor's grant.
 	///   - records: The peer's records, read for this call. They are used as in `refresh`.
-	///   - own: This member's descriptors. Those of another lineage than the current one are ignored.
+	///   - own: This member's descriptors in its current lineage. If the conversation doesn't know of
+	///     that lineage yet, the Welcome waits until `startLineage`. Pass none of a former lineage:
+	///     before `startLineage`, one would have the Welcome refused for good.
 	/// - Returns: Whether this member is in the session. If not, the Welcome is gone from
-	///   `welcomes` if it never can be accepted, and otherwise still waits there for a record.
+	///   `welcomes` if it never can be accepted, and otherwise still waits there for a record, or for
+	///   `startLineage`.
 	@discardableResult
 	public mutating func accept(
-		_ id: PendingWelcome.ID, isAdmitted: Bool, with records: PeerRecords,
+		_ welcome: PendingWelcome, isAdmitted: Bool, with records: PeerRecords,
 		as own: [IdentityDescriptor], by scheme: some SessionScheme<Group>, now: Date
 	) -> Bool {
 		let reading = read(records, by: scheme, now: now).reading
-		guard let index = welcomes.firstIndex(where: { $0.id == id }) else { return false }
+		let own = own.filter { $0.lineageID == sent.lineage }
+		guard !own.isEmpty, let index = welcomes.firstIndex(where: { $0.id == welcome.id })
+		else { return false }
 		let pending = welcomes[index]
 		let decision = welcomeBook.accept(
 			pending.welcome, isAdmitted: isAdmitted || pending.bypassesPolicy,
 			from: pending.records, under: reading,
-			as: own.filter { $0.lineageID == sent.lineage }, by: scheme)
+			as: own, by: scheme)
 		switch decision {
 		case .held: return false
 		case .refused:
@@ -192,8 +199,10 @@ extension Conversation {
 	}
 
 	/// Disposes of a pending Welcome that the user doesn't want.
-	public mutating func decline(_ id: PendingWelcome.ID) {
-		guard let index = welcomes.firstIndex(where: { $0.id == id }) else { return }
+	public mutating func decline(_ welcome: PendingWelcome) {
+		guard let index = welcomes.firstIndex(where: { $0.id == welcome.id }) else {
+			return
+		}
 		welcomeBook.dispose(of: welcomes.remove(at: index).welcome)
 	}
 
@@ -203,6 +212,9 @@ extension Conversation {
 	///
 	/// Its messages are numbered from 1 again, and it can't send before a new session is formed. It
 	/// still receives in the old sessions, until the peer reads the new key.
+	///
+	/// Once this member has a new lineage, make this the next call in every conversation. Until then
+	/// `accept` leaves the Welcomes to the new lineage's KeyPackage waiting.
 	///
 	/// Does nothing if `own` is another member's descriptor, or of the lineage in use.
 	///
