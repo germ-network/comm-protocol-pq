@@ -612,8 +612,10 @@ current policy.
 #### 6.1.5. Writing the records
 
 1. A writer MUST read the current records before writing.
-2. A writer MUST NOT write a record whose highest format version is below that of the
-   record it replaces.
+2. A writer MUST NOT write over the records of a newer client. It lists both collections, and
+   writes neither record if one in either has a higher format version than it writes, or a
+   suite that it doesn't support. If no client of the owner's wrote such a record, the owner
+   deletes it first: anyone with write access to the repository can plant one.
 3. A lineage has two counters, one for key records and one for KeyPackage records, each
    shared across suites. Each write of a record MUST carry a `counter` greater than any
    the lineage has published for that record type, and no greater than 2^53 − 1, so that
