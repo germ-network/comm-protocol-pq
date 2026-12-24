@@ -9,8 +9,8 @@ struct WelcomeBook: Codable, Sendable {
 	/// The `group_id` of each Welcome accepted or disposed of.
 	///
 	/// Each commits to the KeyPackage the Welcome was sealed to. They are never dropped, though
-	/// they may be with the KeyPackage's private keys: a Welcome that is held can be joined
-	/// without those.
+	/// they may be once the KeyPackage's private keys are deleted and no Welcome to it is held,
+	/// which could be joined without those (spec section 8).
 	private(set) var decided: Set<Data> = []
 
 	/// Creates a book that has seen no Welcome.

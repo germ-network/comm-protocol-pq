@@ -12,9 +12,9 @@ public struct Supply: Hashable, Sendable {
 }
 
 extension Supply: Codable {
-	/// Reads every grant it can: "A receiver skips a group it cannot decode and keeps the
-	/// rest." A group is a host's, or one expiry's within it. If all are skipped, the result
-	/// has no grants and cannot be encoded.
+	/// Reads every grant it can: a receiver "skips a group it cannot decode, whether a host's or
+	/// an expiry's, and keeps the rest" (spec section 10.1). If all are skipped, the result has
+	/// no grants and cannot be encoded.
 	public init(from decoder: any Decoder) throws {
 		let groups = try decoder.singleValueContainer().decode([Skippable<HostGroup>].self)
 		guard !groups.isEmpty else {

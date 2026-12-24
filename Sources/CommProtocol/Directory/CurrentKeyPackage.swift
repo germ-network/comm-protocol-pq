@@ -1,7 +1,7 @@
 /// A DID's current KeyPackage and the relay to deliver to, checked by spec section 6.2.
 ///
-/// Read it again for each new session: an initiator reads it "at most one day before delivering a
-/// Welcome to it" (spec section 6.1.3).
+/// Read it again for each new session: a Welcome is delivered at most one day after the reading that
+/// its session was founded from (spec section 6.1.3).
 public struct CurrentKeyPackage: Hashable, Sendable {
 	/// The DID's current identity key, which signed the record and the leaf credential.
 	let descriptor: IdentityDescriptor

@@ -41,7 +41,7 @@ public struct IdentityPublication: Sendable {
 	///
 	/// - Parameter hops: The most recent successions, oldest first: at least the last one, or
 	///   none for a genesis. A reader that last saw a key from before the oldest sees a
-	///   discontinuous change.
+	///   discontinuous change, unless a key monitor still has the hops between (spec section 5.3).
 	public init?(keyPackage: KeyPackagePublication, hops: [SuccessionHop]) {
 		let descriptor = keyPackage.descriptor
 		guard hops.isEmpty == (descriptor.depth == 0),
