@@ -1,5 +1,5 @@
 {
-  "originHash" : "c4a476f55d843a5f674ecfd334db464872653a8197497fa4495565edc924423e",
+  "originHash" : "76ba220fce218afc2e57e2c4f656550cf5d4f3ce3d6404677a885d97837c821e",
   "pins" : [
     {
       "identity" : "atprotoclient",
@@ -88,6 +88,14 @@
       "location" : "https://github.com/germ-network/swift-mls.git",
       "state" : {
         "revision" : "b84e0aedbdcec3ba9fb174a7e1b157d24b6daa13"
+      }
+    },
+    {
+      "identity" : "swift-raae",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/germ-network/swift-raae.git",
+      "state" : {
+        "revision" : "846c4739346d2295bebc99001e855aef0d8c06e7"
       }
     },
     {
