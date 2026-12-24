@@ -7,8 +7,8 @@ extension Conversation {
 	/// and tries again what is held.
 	///
 	/// If the peer's identity key changed discontinuously, this accepts the change: nothing is sent
-	/// in the sessions with the old key any more, `keyChangeNotice` is set, and `needsSession` is
-	/// true. Whoever holds the old key still knows this member's standing grant, so replace it with
+	/// in the sessions with the old key any more, `keyChangeNotice` is set, and `needsSession(as:)`
+	/// is true. Whoever holds the old key still knows this member's standing grant, so replace it with
 	/// `grants.replaceStandingGrant(with:now:)`.
 	///
 	/// Call it when `stalledSince` or a pending Welcome asks for it, when the user opens the
@@ -101,9 +101,47 @@ extension Conversation {
 
 	// MARK: Forming sessions
 
-	/// Whether this member can't send before it starts a session, or accepts one.
-	public var needsSession: Bool {
-		activeSessionID == nil
+	/// Returns whether this member can't send as `own` before it starts a session, or accepts one.
+	///
+	/// It is true also if `own` succeeded the key with which this member founded the active session,
+	/// and the peer hasn't answered there: "the recipient will refuse the earlier Welcome" (spec
+	/// section 8.1). What was sent there is probably lost. The peer's acknowledgements in the new
+	/// session tell so, and only the user sends it again.
+	///
+	/// After a succession, start a session where this is true for the new descriptor and false for an
+	/// earlier one of the lineage. Where it is true for all of them there is no session to replace: the
+	/// user may have declined the peer, for example.
+	///
+	/// It is true for a descriptor of a new lineage too. Then call `startLineage` first.
+	///
+	/// - Parameter own: This member's current descriptor, as `OwnIdentity` has it.
+	public func needsSession(as own: IdentityDescriptor) -> Bool {
+		guard let activeSession else { return true }
+		let seated = activeSession.session.ownSeat.descriptor
+		return seated.lineageID != own.lineageID
+			|| (activeSession.unansweredGrant != nil && seated.depth < own.depth)
+	}
+
+	/// Returns whether this member's leaf in the active session is certified by the key of `own`.
+	///
+	/// It is `false` if there is no active session.
+	///
+	/// After a routine succession, do nothing where it is `false`, unless `needsSession(as:)` is
+	/// `true`: `send` takes the key up. That waits for this member's turn and for something to send.
+	/// So if someone else may hold this member's keys, start a session in each conversation where this
+	/// is `false`, once the new key record is read. Leave out those without a session to replace, where
+	/// `needsSession(as:)` is `true` for every earlier descriptor too.
+	///
+	/// The earlier sessions keep the old leaf, and still receive until they are out of use. If the peer
+	/// writes in one it becomes active again, and this is `false` until `send` takes the key up there.
+	/// A new KeyPackage without a succession isn't enough against such a holder, who can then go on
+	/// founding sessions as this member (spec section 14.9).
+	public func presents(_ own: IdentityDescriptor) -> Bool {
+		activeSession?.session.ownSeat.descriptor == own
+	}
+
+	private var activeSession: PooledSession<Group>? {
+		sessions.first { $0.id == activeSessionID }
 	}
 
 	/// Founds a session with the peer's current KeyPackage, which becomes the active one, and adds
@@ -111,6 +149,9 @@ extension Conversation {
 	///
 	/// It can be called at any time. A new session "is always a way out of an old one" (spec
 	/// section 8.5).
+	///
+	/// The Welcomes that this member made with an earlier identity key, of whichever lineage, and that
+	/// are still in `deliveries`, are removed: the peer would refuse them.
 	///
 	/// - Parameters:
 	///   - records: The peer's records, read for this call. They are used as in `refresh`.
@@ -149,6 +190,12 @@ extension Conversation {
 			from: own, to: keyPackage, readAt: records.readAt, introducing: introduction
 		)
 		guard let (session, welcome) = founded else { throw ConversationError.invalidLeaf }
+		let outdated = next.sessions.filter {
+			let seated = $0.session.ownSeat.descriptor
+			return seated.lineageID != own.descriptor.lineageID
+				|| seated.depth < own.descriptor.depth
+		}.map(\.id)
+		next.deliveries.removeAll { $0.foundedSessionID.map(outdated.contains) == true }
 		next.add(session, introducing: introduction.standingGrant, now: now)
 		next.deliveries.append(
 			.welcome(welcome, through: next.grants.heldStandingGrant(from: peerIndex)))

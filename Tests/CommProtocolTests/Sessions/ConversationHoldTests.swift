@@ -68,7 +68,7 @@ struct ConversationHoldTests {
 		try bob.say("one", takingUp: bob.member.identity)
 		try bob.deliver(to: &alice)
 		#expect(alice.chat.texts == ["Hi"])
-		#expect(!alice.chat.needsSession)
+		#expect(!alice.needsSession)
 
 		try alice.say("Hello?")
 		try alice.deliver(to: &bob)
@@ -96,7 +96,7 @@ struct ConversationHoldTests {
 		try alice.refresh(from: bob)
 		#expect(alice.chat.texts == ["Hi", "before"])
 		#expect(alice.chat.stalledSince == midnight)
-		#expect(!alice.chat.needsSession)
+		#expect(!alice.needsSession)
 		#expect(throws: ConversationError.noUsableKeyPackage) { try alice.start(with: bob) }
 
 		var records = bob.records()
@@ -121,7 +121,7 @@ struct ConversationHoldTests {
 		#expect(alice.chat.texts == ["Hi"])
 		try alice.refresh(from: bob)
 		#expect(alice.chat.texts == ["Hi", "one"])
-		#expect(!alice.chat.needsSession)
+		#expect(!alice.needsSession)
 		#expect(alice.chat.sessions[0].session.peerSeat.descriptor.depth == 1)
 	}
 
