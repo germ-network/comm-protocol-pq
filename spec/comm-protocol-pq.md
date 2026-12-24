@@ -575,6 +575,9 @@ The large objects are covered through `SlimKeyPackageRef`, whose resolution chec
 hash. A reader finds each by its hash, and ignores an entry that nothing references. `relay`
 is signed with the KeyPackage because an initiator uses the two together.
 
+The encoded `keyPackage` MUST be at most 4096 bytes, and a reader MUST refuse a longer one
+without decoding it. This bounds the work before the signature is checked.
+
 The KeyPackage is a last-resort KeyPackage, used by every initiator until replaced.
 
 - In its MLS `lifetime`, `not_before` MUST be 0 and `not_after` MUST be 2^64 − 1, and a
