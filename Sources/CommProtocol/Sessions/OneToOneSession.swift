@@ -96,9 +96,8 @@ public struct OutgoingWelcome: Codable, Hashable, Sendable {
 	/// Returns the Welcome to deliver, or `nil` if it is too late. Then found another session, from
 	/// a KeyPackage read again.
 	///
-	/// "An initiator reads the KeyPackage record at most one day before delivering a Welcome to
-	/// it, and delivers a Welcome at most one day after founding its session" (spec section
-	/// 6.1.3). Reading comes before founding, so the first limit is the one that counts.
+	/// It may be delivered at most one day after the reading that the session was founded from.
+	/// Reading the record again doesn't extend this (spec section 6.1.3).
 	public func deliverableBody(at now: Date) -> Data? {
 		now <= deadline ? body : nil
 	}

@@ -29,11 +29,8 @@ public struct Grant: Hashable, Sendable {
 		timeLeft(at: now) > 86_400
 	}
 
-	/// Whether the grant, while unspent, counts toward its holder's supply: "more than half
-	/// its lifetime remains".
-	///
-	/// A lifetime is 30 to 31 days, depending on the time of day of minting. This takes the
-	/// longest, so a grant stops counting up to 12 hours early.
+	/// Whether the grant, while unspent, counts toward its holder's supply: more than 15.5 days
+	/// remain, half the longest lifetime (spec section 10.1).
 	func countsTowardSupply(at now: Date) -> Bool {
 		timeLeft(at: now) > 15.5 * 86_400
 	}

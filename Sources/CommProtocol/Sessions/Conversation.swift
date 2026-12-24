@@ -62,8 +62,8 @@ public struct Conversation<Group: SessionGroup>: Codable, Sendable {
 	/// What came in a session that the peer's current identity key is no part of, oldest first. It
 	/// may not be from the peer.
 	///
-	/// "Whether to show a frame that arrives on such a session is the application's to decide"
-	/// (spec section 9.2). Pass one to `show(_:)`, or remove it.
+	/// Whether to show one is the application's to decide (spec section 9.2). Pass it to `show(_:)`,
+	/// or remove it.
 	///
 	/// If the peer's key didn't change since, someone made another successor of an earlier key. Its
 	/// writes then rank by numbers of its choice, so that one shown can hide the peer's later edits.

@@ -31,8 +31,9 @@ public protocol SessionScheme<Group>: KeyPackageValidating {
 	/// Returns the group that a Welcome admits this member to, or `nil` if there can never be
 	/// one, such as when the initiator's leaf in it is not the one in `initiator`.
 	///
-	/// There is none either if the leaf key in `initiator` doesn't authenticate the introduction.
-	/// The caller takes what that says, a first message included, as the initiator's word.
+	/// There is none either if the leaf key in `initiator` didn't sign the Welcome's GroupInfo. The
+	/// introduction isn't signed: it is "as strongly the initiator's as any message of the first
+	/// epoch (Section 14.10), and no more" (spec section 8.6).
 	///
 	/// It needs no private key but those in `welcome`.
 	///
@@ -87,7 +88,7 @@ public protocol SessionGroup: Codable, Sendable {
 	/// group. Store the group before the body is sent, since one message key must not protect two
 	/// frames.
 	///
-	/// If `makeCredential` isn't `nil`, this member has a new identity key to take up. This call then
+	/// If `makeCredential` isn't `nil`, this member has a new descriptor to take up. This call then
 	/// makes a commit if it can, which has to move the leaf to a new key, with the credential that
 	/// `makeCredential` returns for that key. If it can't, because it isn't this member's turn or an
 	/// earlier commit isn't finished, it makes none, and the caller asks again with the next frame.

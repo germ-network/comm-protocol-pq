@@ -100,10 +100,10 @@ extension IdentityDescriptor {
 	///
 	/// - Parameters:
 	///   - declaredKey: The bytes of `currentKey` in the latest `com.germnetwork.declaration`
-	///     record of `did`: "Only the key in the latest revision" counts.
+	///     record of `did`. No other key counts.
 	///   - did: The DID whose repository holds the record.
 	public init?(declaredKey: Data, by did: DID) {
-		// The type byte of Ed25519 "in the predecessor's typed-key encoding".
+		// The type byte of an Ed25519 key in the predecessor protocol's encoding.
 		guard declaredKey.first == 0x03,
 			let key = IdentityVerifyingKey(
 				suite: .suite0, scheme: .ed25519,
