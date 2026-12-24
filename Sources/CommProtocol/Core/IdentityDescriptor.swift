@@ -87,6 +87,25 @@ public struct IdentityDescriptor: Hashable, Sendable {
 	}
 }
 
+extension IdentityDescriptor {
+	/// Creates the suite-0 descriptor of the classical key in a DID's declaration, by spec
+	/// section 7.1, or returns `nil` if the declaration contains no valid key.
+	///
+	/// - Parameters:
+	///   - declaredKey: The bytes of `currentKey` in the latest `com.germnetwork.declaration`
+	///     record of `did`: "Only the key in the latest revision" counts.
+	///   - did: The DID whose repository holds the record.
+	init?(declaredKey: Data, by did: DID) {
+		// The type byte of Ed25519 "in the predecessor's typed-key encoding".
+		guard declaredKey.first == 0x03,
+			let key = IdentityVerifyingKey(
+				suite: .suite0, scheme: .ed25519,
+				rawRepresentation: declaredKey.dropFirst())
+		else { return nil }
+		self.init(key: key, claim: .atproto(did), lineage: nil, depth: 0, authority: nil)
+	}
+}
+
 /// Encodes as the map of spec section 5.1, for the application to store in a coder of its choice.
 ///
 /// The library reads the wire form with `StrictCBOR.decodeCanonical`, which rejects every other
