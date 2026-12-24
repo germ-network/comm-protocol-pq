@@ -15,6 +15,8 @@ public enum AttachmentError: Error, Hashable, Sendable {
 
 /// Sealing and opening under SEAL-attachment with AES-256-GCM and HKDF-SHA-256 ([SEAL] section 7),
 /// which spec section 9.5 fixes: it is "never named on the wire".
+///
+/// To name the geometry and reader types that these methods return, import `SEAL`.
 extension Attachment {
 	/// Seals `plaintext` under a fresh random key, and returns the attachment to send and the blob to
 	/// store under its `ciphertextDigest`.
@@ -22,7 +24,16 @@ extension Attachment {
 	/// Keep both until the frame is acknowledged. To send the attachment again, use the same two
 	/// values, and don't seal again.
 	public static func seal(_ plaintext: Data) throws -> (attachment: Attachment, blob: Data) {
-		fatalError("unimplemented")
+		let contentKey = SymmetricKey(size: .bits256)
+		let plaintextDigest = digest(of: plaintext)
+		let sealed = try scheme.seal(
+			plaintext, cek: contentKey, globalAssociatedData: plaintextDigest)
+		let attachment = Attachment(
+			sealHeader: sealed.reference, ciphertextDigest: digest(of: sealed.object),
+			plaintextDigest: plaintextDigest, plaintextLength: UInt64(plaintext.count),
+			contentKey: contentKey.withUnsafeBytes { Data($0) })
+		// It is `nil` only for a key that isn't 32 bytes.
+		return (attachment!, sealed.object)
 	}
 
 	/// Returns where the header and each segment are in the blob, whose size is `objectByteCount`.
@@ -34,7 +45,10 @@ extension Attachment {
 	/// - Throws: `AttachmentError.plaintextTooLong` for a longer one, or one of more than
 	///   `Int.max / 2` bytes.
 	public func geometry(maxPlaintextLength: Int) throws -> SEALAttachmentGeometry {
-		fatalError("unimplemented")
+		// The scheme lays out no plaintext longer than `Int.max / 2`.
+		let limit = UInt64(max(0, min(maxPlaintextLength, Int.max / 2)))
+		guard plaintextLength <= limit else { throw AttachmentError.plaintextTooLong }
+		return try Self.scheme.geometry(plaintextByteCount: Int(plaintextLength))
 	}
 
 	/// Checks a whole blob, padding included, and returns its plaintext.
@@ -43,7 +57,24 @@ extension Attachment {
 	/// - Throws: `AttachmentError.wrongBlob` for a blob to fetch again. Any other error is about the
 	///   attachment itself, and no other copy of the blob will open.
 	public func open(_ blob: Data, maxPlaintextLength: Int) throws -> Data {
-		fatalError("unimplemented")
+		let geometry = try geometry(maxPlaintextLength: maxPlaintextLength)
+		guard blob.count == geometry.objectByteCount,
+			Self.digest(of: blob) == ciphertextDigest
+		else { throw AttachmentError.wrongBlob }
+
+		let reader = try makeReader(
+			header: blob.prefix(geometry.headerByteCount),
+			maxPlaintextLength: maxPlaintextLength)
+		var plaintext = Data(capacity: Int(plaintextLength))
+		for index in 0..<geometry.segmentCount {
+			let range = geometry.ciphertextRange(ofSegment: index)!
+			let ciphertext = blob.dropFirst(range.lowerBound).prefix(range.count)
+			plaintext += try reader.decrypt(ciphertext, ofSegment: index)
+		}
+		guard Self.digest(of: plaintext) == plaintextDigest else {
+			throw AttachmentError.wrongPlaintext
+		}
+		return plaintext
 	}
 
 	/// Checks the header of a blob against `sealHeader`, and returns a reader that opens its segments
@@ -63,6 +94,20 @@ extension Attachment {
 	public func makeReader(
 		header: Data, maxPlaintextLength: Int
 	) throws -> SEALAttachmentReader {
-		fatalError("unimplemented")
+		_ = try geometry(maxPlaintextLength: maxPlaintextLength)
+		return try Self.scheme.startDecryption(
+			cek: SymmetricKey(data: contentKey), trustedReference: sealHeader,
+			plaintextByteCount: Int(plaintextLength), header: header,
+			globalAssociatedData: plaintextDigest)
+	}
+
+	private static var scheme: SEALAttachment {
+		get throws { try SEALAttachment(aeadID: 0x0002, kdfID: 0x0001) }
+	}
+
+	private static func digest(of data: Data) -> Data {
+		var digest = AttachmentDigest()
+		digest.update(with: data)
+		return digest.bytes
 	}
 }

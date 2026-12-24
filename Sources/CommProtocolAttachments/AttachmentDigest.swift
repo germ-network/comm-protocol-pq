@@ -11,16 +11,17 @@ public struct AttachmentDigest: Sendable {
 
 	/// Creates the digest of nothing.
 	public init() {
-		fatalError("unimplemented")
+		// It throws only for an unknown KDF.
+		hash = try! LongHash(kdfID: 0x0001)
 	}
 
 	/// Appends `data` to what is digested.
 	public mutating func update(with data: Data) {
-		fatalError("unimplemented")
+		hash.update(data: data)
 	}
 
 	/// The 32-byte digest of everything appended so far.
 	public var bytes: Data {
-		fatalError("unimplemented")
+		Data(hash.finalize())
 	}
 }
