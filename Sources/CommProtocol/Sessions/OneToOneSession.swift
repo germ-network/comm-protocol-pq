@@ -65,21 +65,29 @@ extension SessionScheme {
 			let session = OneToOneSession(
 				group, ownSeat: ownSeat, peerDescriptor: peer.descriptor)
 		else { return nil }
-		return (session, OutgoingWelcome(welcome, relay: peer.relay, readAt: readAt))
+		return (
+			session,
+			OutgoingWelcome(
+				welcome, to: group.ownLeaf.groupID, relay: peer.relay,
+				readAt: readAt)
+		)
 	}
 }
 
 /// The Welcome to a session that this member founded, until it is delivered.
-struct OutgoingWelcome: Codable, Hashable, Sendable {
+public struct OutgoingWelcome: Codable, Hashable, Sendable {
 	/// The host of the recipient's relay.
-	let relay: String
+	public let relay: String
+	/// The `group_id` of the session.
+	let groupID: Data
 	private let body: Data
 	/// The last moment at which it may be delivered.
 	private let deadline: Date
 
-	/// Creates the Welcome `body`, made with a KeyPackage whose record was read at `readAt` and
-	/// names `relay`.
-	fileprivate init(_ body: Data, relay: String, readAt: Date) {
+	/// Creates the Welcome `body` to the group `groupID`, made with a KeyPackage whose record was
+	/// read at `readAt` and names `relay`.
+	fileprivate init(_ body: Data, to groupID: Data, relay: String, readAt: Date) {
+		self.groupID = groupID
 		self.body = body
 		self.relay = relay
 		deadline = readAt + 86_400
@@ -91,7 +99,7 @@ struct OutgoingWelcome: Codable, Hashable, Sendable {
 	/// "An initiator reads the KeyPackage record at most one day before delivering a Welcome to
 	/// it, and delivers a Welcome at most one day after founding its session" (spec section
 	/// 6.1.3). Reading comes before founding, so the first limit is the one that counts.
-	func deliverableBody(at now: Date) -> Data? {
+	public func deliverableBody(at now: Date) -> Data? {
 		now <= deadline ? body : nil
 	}
 }

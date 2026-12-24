@@ -192,4 +192,48 @@ struct GrantBookSupplyTests {
 		pool.add(grants(101...120, host: "b"))
 		#expect(book.topUp(from: &pool, now: midnight, target: 6) == [:])
 	}
+
+	@Test("With a minimum, a member with a full supply is given that many more")
+	func givesMinimum() throws {
+		var (book, pool, given) = suppliedPair()
+		pool.add(grants(101...120))
+		let more = try #require(book.topUp(from: &pool, now: midnight, minimum: 2)[1])
+		#expect(more.grants.count == 2)
+		#expect(book.topUp(from: &pool, now: midnight) == [:])
+
+		// Those given count as supply, beside the ones given before.
+		spend(given[...], in: &book)
+		spend(more.grants[...], in: &book)
+		let refill = try #require(book.topUp(from: &pool, now: midnight, minimum: 2)[1])
+		#expect(refill.grants.count == 8)
+
+		var empty = GrantPool(relay: "a")
+		#expect(book.topUp(from: &empty, now: midnight, minimum: 1) == [:])
+	}
+
+	@Test("A key given is known until its delivery can't be at the relay any more")
+	func knowsGivenKeys() throws {
+		var (book, pool, given) = suppliedPair()
+		pool.add(grants(101...120, mintedAt: midnight + 40 * day))
+		#expect(book.ownMailboxKeys == Set(given.map(\.key) + [standingGrant]))
+
+		// Spent, or no longer counted, a grant may still have a delivery waiting.
+		spend(given.prefix(4), in: &book)
+		let later = try #require(book.topUp(from: &pool, now: midnight + 40 * day)[1])
+			.grants
+		let keys = Set((given + later).map(\.key) + [standingGrant])
+		#expect(book.ownMailboxKeys == keys)
+		let expiry = Date(timeIntervalSince1970: TimeInterval(given[0].expiry))
+		book.forgetExpiredGrants(now: expiry + 90 * day - 1)
+		#expect(book.ownMailboxKeys == keys)
+		book.forgetExpiredGrants(now: expiry + 90 * day)
+		#expect(book.ownMailboxKeys == Set(later.map(\.key) + [standingGrant]))
+
+		let replacement = MailboxKey(number: 201)
+		book.replaceStandingGrant(with: replacement, now: midnight)
+		#expect(
+			book.ownMailboxKeys == Set(later.map(\.key) + [standingGrant, replacement]))
+		book.forgetReplacedStandingGrant(standingGrant)
+		#expect(book.ownMailboxKeys == Set(later.map(\.key) + [replacement]))
+	}
 }

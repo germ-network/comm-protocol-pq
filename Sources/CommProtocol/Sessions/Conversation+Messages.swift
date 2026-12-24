@@ -1,0 +1,325 @@
+import Crypto
+import Foundation
+
+extension Conversation {
+	// MARK: Sending
+
+	/// Sends `content` on the active session: adds it to `messages` and `deliveries`.
+	///
+	/// - Parameters:
+	///   - thread: The thread to send it in, or `nil` for the default one. A further write to a
+	///     message moves the message to it.
+	///   - pool: Tops up the peer's grants. Store it no later than the conversation.
+	/// - Returns: What names the write.
+	/// - Throws: `ConversationError`, an error of the scheme, or one that says why a receiver would
+	///   ignore `content`.
+	@discardableResult
+	public mutating func send(
+		_ content: Content, in thread: ThreadID? = nil, drawingOn pool: inout GrantPool,
+		now: Date
+	) throws -> MessageRef {
+		guard let index = sessions.firstIndex(where: { $0.id == activeSessionID }) else {
+			throw ConversationError.noSession
+		}
+		var (next, nextPool) = (self, pool)
+		guard let address = next.grants.takeAddress(for: peerIndex, now: now) else {
+			throw ConversationError.unreachable
+		}
+		if case .standingGrant = address, peerRelay == nil {
+			throw ConversationError.unreachable
+		}
+		let encoded = try StrictCBOR.encode(content)
+		let write = try Write(
+			encoded, by: own, in: cohort, viewOrdinal: ownViewOrdinal,
+			seq: sent.lastSeq + 1, thread: thread)
+		var session = sessions[index].session
+		let (seq, acks) = next.sent.takeNextFrame(
+			writing: write.reference,
+			toSeats: [peerIndex: session.peerSeat.descriptor.lineageID],
+			acknowledging: received)
+		let frame = CohortEnvelope(
+			seq: seq, content: encoded, thread: thread, acks: acks,
+			grants: next.grants.topUp(from: &nextPool, now: now),
+			standingGrant: next.grants.includeStandingGrant(inFrame: seq))
+
+		let ownLeaf = session.group.ownLeaf
+		let body = try session.group.protect(StrictCBOR.encode(frame))
+		if session.group.ownLeaf != ownLeaf {
+			let verdict = session.ownSeat.checkCommit(to: session.group.ownLeaf) { _ in
+				nil
+			}
+			guard case .valid(let seat) = verdict else {
+				throw ConversationError.invalidLeaf
+			}
+			session.ownSeat = seat
+		}
+		next.sessions[index].session = session
+		next.messages.apply(write)
+		next.deliveryStates[write.reference] = .sent
+		next.deliveries.append(.message(body, to: address))
+		(self, pool) = (next, nextPool)
+		return write.reference
+	}
+
+	/// Returns what is known of the fate of a write this member sent, or `nil` if it sent none
+	/// with that reference.
+	public func deliveryState(of write: MessageRef) -> DeliveryState? {
+		deliveryStates[write]
+	}
+
+	// MARK: Receiving
+
+	/// Takes a body that was delivered to a mailbox of this conversation, whether a message or a
+	/// Welcome.
+	///
+	/// A message goes to `messages`, or if its session is over to `doubtfulWrites`. What can't be
+	/// taken yet is held, and tried again by each call that could change that. A Welcome goes to
+	/// `welcomes`.
+	///
+	/// Acknowledge it to the relay once the conversation is stored.
+	///
+	/// - Parameter key: The key of the mailbox. A body at one that isn't in `grants.ownMailboxKeys` is
+	///   ignored.
+	public mutating func receive(
+		_ body: Data, at key: MailboxKey, by scheme: some SessionScheme<Group>, now: Date
+	) {
+		discardExpired(now: now)
+		guard grants.ownMailboxKeys.contains(key),
+			takenBodies[Self.digest(of: body)] == nil,
+			!heldBodies.contains(where: { $0.body == body })
+		else { return }
+		let arrived = HeldBody(body: body, key: key, receivedAt: now)
+		if take(arrived, now: now) {
+			retryHeld(now: now)
+		} else if let welcome = scheme.inspect(body) {
+			let isStandingGrant = grants.registeredStandingGrants.contains(key)
+			hold(
+				welcome, isAdmitted: isStandingGrant,
+				bypassingPolicy: isStandingGrant, now: now)
+		} else {
+			heldBodies.append(arrived)
+		}
+	}
+
+	/// Takes a Welcome that came another way than to a mailbox of this conversation.
+	///
+	/// - Parameter welcome: The Welcome. The relay's signed payload is taken off.
+	public mutating func receive(
+		welcome: Data, through route: WelcomeRoute, by scheme: some SessionScheme<Group>,
+		now: Date
+	) {
+		discardExpired(now: now)
+		guard let welcome = scheme.inspect(welcome) else { return }
+		switch route {
+		case .didMailbox(let isAdmitted):
+			hold(welcome, isAdmitted: isAdmitted, bypassingPolicy: false, now: now)
+		case .predecessorGrant:
+			hold(welcome, isAdmitted: true, bypassingPolicy: true, now: now)
+		}
+	}
+
+	private mutating func hold(
+		_ welcome: InspectedWelcome, isAdmitted: Bool, bypassingPolicy: Bool, now: Date
+	) {
+		guard !welcomes.contains(where: { $0.id == welcome.groupID }),
+			welcomeBook.admit(welcome, isAdmitted: isAdmitted)
+		else { return }
+		welcomes.append(
+			PendingWelcome(
+				welcome: welcome, bypassesPolicy: bypassingPolicy, receivedAt: now))
+	}
+
+	private static func digest(of body: Data) -> Data {
+		Data(SHA256.hash(data: body))
+	}
+
+	/// Tries again to take what is held, until nothing more can be taken: one body can open the
+	/// way for another.
+	///
+	/// - Parameter known: Descriptors of the peer's, besides the pinned one.
+	mutating func retryHeld(knowing known: [IdentityDescriptor] = [], now: Date) {
+		var count: Int
+		repeat {
+			let held = heldBodies
+			count = held.count
+			heldBodies = held.filter { !take($0, knowing: known, now: now) }
+		} while heldBodies.count < count
+	}
+
+	/// Takes a body in the session that opens it, or returns `false` and changes nothing if it has
+	/// to wait.
+	///
+	/// A body with an invalid commit is discarded, and its session stays as it was.
+	private mutating func take(
+		_ arrived: HeldBody, knowing known: [IdentityDescriptor] = [], now: Date
+	) -> Bool {
+		guard let pin else { return false }
+		let activeFirst = sessions.indices.sorted {
+			sessions[$0].id == activeSessionID && sessions[$1].id != activeSessionID
+		}
+		for index in activeFirst {
+			var session = sessions[index].session
+			guard let opened = try? session.group.unprotect(arrived.body) else {
+				continue
+			}
+			if let leaf = opened.committedLeaf {
+				let verdict = session.peerSeat.checkCommit(to: leaf) { reference in
+					([pin.descriptor] + known).first {
+						$0.reference == reference
+					}
+				}
+				switch verdict {
+				case .valid(let seat): session.peerSeat = seat
+				case .invalid:
+					takenBodies[Self.digest(of: arrived.body)] = now
+					return true
+				case .unresolved: return false
+				}
+			}
+			switch session.peerSeat.binding(under: pin) {
+			case .ahead: return false
+			case .broken:
+				if sessions[index].id == activeSessionID {
+					activate(nil, now: now)
+				}
+				sessions[index].isOver = true
+			case .current, .pending: break
+			}
+			sessions[index].session = session
+			if !sessions[index].isOver {
+				recordUse(ofSessionAt: index, now: now)
+				grants.recordDelivery(to: arrived.key, from: peerIndex)
+			}
+			takenBodies[Self.digest(of: arrived.body)] = now
+			if let frame = opened.frame {
+				takeFrame(frame, in: sessions[index], now: now)
+			}
+			return true
+		}
+		return false
+	}
+
+	/// Records that the peer wrote in a session that isn't over, which answers its Welcome.
+	private mutating func recordUse(ofSessionAt index: Int, now: Date) {
+		sessions[index].lastUsedAt = now
+		if let standingGrant = sessions[index].unansweredGrant {
+			grants.recordJoin(by: peerIndex, introducedWith: standingGrant)
+			sessions[index].unansweredGrant = nil
+			let id = sessions[index].id
+			deliveries.removeAll { $0.foundedSessionID == id }
+		}
+	}
+
+	private mutating func takeFrame(
+		_ encoded: Data, in pooled: PooledSession<Group>, now: Date
+	) {
+		guard let frame = try? StrictCBOR.decode(CohortEnvelope.self, from: encoded) else {
+			return
+		}
+		let sender = pooled.session.peer
+		let receipt = pooled.isOver ? nil : received.receive(frame.seq, from: sender)
+		if let receipt {
+			takeAllButContent(of: frame, in: pooled.session)
+			if receipt.isHighest,
+				pooled.session.ownSeat.descriptor.lineageID == sent.lineage
+			{
+				activate(pooled.id, now: now)
+			}
+		}
+
+		// There is no view yet if the session was over before any frame was taken.
+		let viewOrdinal = received.viewOrdinal(for: sender) ?? 0
+		guard let content = frame.content,
+			let write = try? Write(
+				content, by: peer, in: cohort, viewOrdinal: viewOrdinal,
+				seq: frame.seq, thread: frame.thread)
+		else { return }
+		if receipt == nil {
+			doubtfulWrites.append(write)
+		} else {
+			messages.apply(write)
+		}
+	}
+
+	/// Takes the acknowledgements and grants of a frame of the current view.
+	private mutating func takeAllButContent(
+		of frame: CohortEnvelope, in session: OneToOneSession<Group>
+	) {
+		let outcome = sent.apply(
+			frame.acks, from: session.peer,
+			ownLineage: session.ownSeat.descriptor.lineageID)
+		for write in outcome.lost.values {
+			deliveryStates[write] = .notDelivered
+		}
+		for (seq, write) in outcome.confirmed {
+			deliveryStates[write] = .delivered
+			grants.recordConfirmation(ofFrame: seq, by: peerIndex)
+		}
+		grants.receive(grants: frame.grants, from: peerIndex)
+		if let standingGrant = frame.standingGrant {
+			grants.receive(
+				standingGrant: standingGrant, from: peerIndex, inFrame: frame.seq)
+		}
+	}
+
+	/// Moves one of `doubtfulWrites` to `messages`, where it ranks by the identity key that its
+	/// session was formed with. Does nothing if `write` isn't one of them.
+	public mutating func show(_ write: Write) {
+		guard let index = doubtfulWrites.firstIndex(of: write) else { return }
+		messages.apply(doubtfulWrites.remove(at: index))
+	}
+
+	// MARK: Waiting
+
+	/// Since when messages have been waiting that no session formed later replaces, or `nil` if none
+	/// is.
+	///
+	/// If a Welcome is pending, they may be waiting for that. Otherwise read the peer's records again
+	/// and call `refresh`. After a wait of the application's choosing, start a new session; the
+	/// messages stay held (spec section 14.11).
+	///
+	/// - Complexity: O(*n*) in the number of sessions and of messages held.
+	public var stalledSince: Date? {
+		let lastFormedAt =
+			sessions.filter { !$0.isOver }.map(\.formedAt).max() ?? .distantPast
+		return heldBodies.map(\.receivedAt).filter { $0 >= lastFormedAt }.min()
+	}
+
+	/// Discards what nothing can still need: whatever was held for an absence horizon, the sessions
+	/// out of use for as long, and Welcomes that it is too late to deliver.
+	///
+	/// Every call that receives or reads records does it too. Call it now and then in a conversation
+	/// where nothing arrives.
+	public mutating func discardExpired(now: Date) {
+		let start = now - Retention.absenceHorizon
+		takenBodies = takenBodies.filter { $0.value > start }
+		grants.forgetExpiredGrants(now: now)
+		heldBodies.removeAll { $0.receivedAt <= start }
+		for expired in welcomes where expired.receivedAt <= start {
+			decline(expired)
+		}
+
+		let late = deliveries.filter { $0.isLate(at: now) }
+		deliveries.removeAll(where: late.contains)
+		if late.contains(where: { $0.foundedSessionID == activeSessionID }) {
+			activate(nil, now: now)
+		}
+		sessions.removeAll { $0.id != activeSessionID && $0.lastUsedAt <= start }
+	}
+}
+
+extension Delivery {
+	/// The id of the session that a Welcome is to, or `nil` for a message.
+	fileprivate var foundedSessionID: Data? {
+		if case .welcome(let welcome, _) = self { welcome.groupID } else { nil }
+	}
+
+	/// Whether it is a Welcome that may not be delivered any more.
+	fileprivate func isLate(at now: Date) -> Bool {
+		if case .welcome(let welcome, _) = self {
+			welcome.deliverableBody(at: now) == nil
+		} else {
+			false
+		}
+	}
+}

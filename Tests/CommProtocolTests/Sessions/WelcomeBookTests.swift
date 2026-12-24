@@ -3,6 +3,15 @@ import Testing
 
 @testable import CommProtocol
 
+extension WelcomeBook {
+	/// Opens a Welcome by `scheme`, or returns `nil` if there is nothing to keep of it.
+	fileprivate mutating func open(
+		_ body: Data, isAdmitted: Bool, by scheme: InMemoryScheme
+	) -> InspectedWelcome? {
+		scheme.inspect(body).flatMap { admit($0, isAdmitted: isAdmitted) ? $0 : nil }
+	}
+}
+
 extension WelcomeDecision {
 	fileprivate var accepted: (session: OneToOneSession<Group>, introduction: Introduction)? {
 		if case .accepted(let session, let introduction) = self {
