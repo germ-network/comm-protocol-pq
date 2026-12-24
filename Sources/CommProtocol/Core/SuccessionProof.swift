@@ -3,7 +3,7 @@ import Foundation
 /// A hand-off from one identity key to the next in its lineage, signed by both.
 ///
 /// Decoding one checks nothing but its form. `isValid(from:to:)` checks the hand-off.
-struct SuccessionProof: Hashable, Sendable {
+public struct SuccessionProof: Hashable, Sendable {
 	/// The descriptor of the key that hands off.
 	let from: IdentityDescriptorRef
 	/// The descriptor of the key that takes over.
@@ -18,7 +18,7 @@ extension SuccessionProof {
 	/// Creates the proof that `successor` succeeds `predecessor`, or returns `nil` if it could
 	/// not be valid: a key is not its descriptor's, or `successor` does not follow
 	/// `predecessor`.
-	init?(
+	public init?(
 		from predecessor: IdentityDescriptor, signedBy predecessorKey: IdentitySigningKey,
 		to successor: IdentityDescriptor, signedBy successorKey: IdentitySigningKey
 	) throws {
@@ -93,7 +93,7 @@ extension SuccessionProof: Codable {
 		case toSignature = 4
 	}
 
-	init(from decoder: any Decoder) throws {
+	public init(from decoder: any Decoder) throws {
 		let container = try decoder.integerKeyedContainer(keyedBy: CodingKeys.self)
 		from = try container.decode(IdentityDescriptorRef.self, forKey: .from)
 		to = try container.decode(IdentityDescriptorRef.self, forKey: .to)
@@ -101,7 +101,7 @@ extension SuccessionProof: Codable {
 		toSignature = try container.superDecoder(forKey: .toSignature).byteString()
 	}
 
-	func encode(to encoder: any Encoder) throws {
+	public func encode(to encoder: any Encoder) throws {
 		var container = encoder.container(keyedBy: CodingKeys.self)
 		try container.encode(from, forKey: .from)
 		try container.encode(to, forKey: .to)

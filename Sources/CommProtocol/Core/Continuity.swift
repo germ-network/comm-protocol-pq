@@ -2,9 +2,27 @@
 ///
 /// It leads to the next hop's `predecessor`, or to the current descriptor for the last hop.
 /// Nothing about it is verified.
-struct SuccessionHop: Hashable, Sendable {
-	let predecessor: IdentityDescriptor
-	let proof: SuccessionProof
+public struct SuccessionHop: Hashable, Sendable {
+	/// The descriptor of the key that hands off.
+	public let predecessor: IdentityDescriptor
+	/// The proof that hands off from it.
+	public let proof: SuccessionProof
+
+	/// Creates a hop from a descriptor and the proof that hands off from it.
+	public init(predecessor: IdentityDescriptor, proof: SuccessionProof) {
+		self.predecessor = predecessor
+		self.proof = proof
+	}
+}
+
+extension Collection<SuccessionHop> {
+	/// Returns whether each hop is a valid succession to the next, and the last to `current`.
+	func areValid(leadingTo current: IdentityDescriptor) -> Bool {
+		let successors = dropFirst().map(\.predecessor) + [current]
+		return zip(self, successors).allSatisfy { hop, successor in
+			hop.proof.isValid(from: hop.predecessor, to: successor)
+		}
+	}
 }
 
 /// Whether a reader can follow a DID's change of identity key from the one it knew.
@@ -39,12 +57,7 @@ enum Continuity: Hashable, Sendable {
 			return .discontinuous
 		}
 		let hops = hops[start...]
-		let successors = hops.dropFirst().map(\.predecessor) + [current]
-		guard
-			zip(hops, successors).allSatisfy({ hop, successor in
-				hop.proof.isValid(from: hop.predecessor, to: successor)
-			})
-		else { return .discontinuous }
+		guard hops.areValid(leadingTo: current) else { return .discontinuous }
 
 		let unendorsed = try hops.filter {
 			try $0.predecessor.authority != nil && !isEndorsed($0)

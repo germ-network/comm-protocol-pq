@@ -23,7 +23,14 @@ public enum Claim: Hashable, Sendable {
 
 	var subject: Data {
 		switch self {
-		case .atproto(let did): did.utf8
+		case .atproto: did.utf8
+		}
+	}
+
+	/// The DID whose repository publishes the key.
+	var did: DID {
+		switch self {
+		case .atproto(let did): did
 		}
 	}
 }
@@ -95,7 +102,7 @@ extension IdentityDescriptor {
 	///   - declaredKey: The bytes of `currentKey` in the latest `com.germnetwork.declaration`
 	///     record of `did`: "Only the key in the latest revision" counts.
 	///   - did: The DID whose repository holds the record.
-	init?(declaredKey: Data, by did: DID) {
+	public init?(declaredKey: Data, by did: DID) {
 		// The type byte of Ed25519 "in the predecessor's typed-key encoding".
 		guard declaredKey.first == 0x03,
 			let key = IdentityVerifyingKey(
