@@ -1,26 +1,3 @@
-/// This member's own stream to a cohort, under one lineage.
-///
-/// The lineage and its numbering are one value because "A lineage continues only together with
-/// its sequence state": a client that restores its identity key without this starts a new
-/// lineage.
-struct SentStream: Codable, Sendable {
-	/// The lineage this member sends under.
-	let lineage: LineageID
-	/// The number of the last frame sent, or 0 before the first.
-	private(set) var lastSeq: UInt64 = 0
-
-	/// Creates the stream of a lineage that has sent the cohort nothing.
-	init(lineage: LineageID) {
-		self.lineage = lineage
-	}
-
-	/// Returns the number for the next frame, and records it as sent.
-	mutating func takeNextSeq() -> UInt64 {
-		lastSeq += 1
-		return lastSeq
-	}
-}
-
 /// Who sent a frame, as the session that carried it authenticates.
 struct SenderContext: Hashable, Sendable {
 	/// The sender's member index.
