@@ -34,6 +34,8 @@ let package = Package(
 			name: "CommProtocolTests",
 			dependencies: [
 				"CommProtocol",
+				"VectorSupport",
+				.product(name: "Crypto", package: "swift-crypto"),
 				.product(name: "SwiftCbor", package: "swift-cbor"),
 			]
 		),
