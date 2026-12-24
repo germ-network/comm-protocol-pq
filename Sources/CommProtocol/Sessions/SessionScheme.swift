@@ -1,0 +1,86 @@
+import Foundation
+
+/// The mechanics of 1:1 sessions: MLS groups of two, their Welcomes and their messages.
+///
+/// A scheme checks what MLS and the scheme's own specification require. What this protocol adds,
+/// above all who a leaf speaks for, is the caller's to check, on what the scheme returns.
+///
+/// Nothing here changes stored state: a caller that refuses a result drops it.
+protocol SessionScheme: KeyPackageValidating {
+	associatedtype Group: SessionGroup
+
+	/// Makes a group with the leaves of two published KeyPackages, and the Welcome to it.
+	///
+	/// The group's `group_id` commits to a fresh seed and both references. Its
+	/// `required_capabilities` list the credential types of the leaves.
+	///
+	/// - Parameters:
+	///   - own: This member's KeyPackage, whose private keys the scheme has.
+	///   - peer: The recipient's KeyPackage, to which the Welcome is sealed.
+	///   - introduction: What the Welcome carries as its `application_data`.
+	func makeGroup(
+		from own: CurrentKeyPackage, to peer: CurrentKeyPackage, introduction: Data
+	) throws -> (group: Group, welcome: Data)
+
+	/// Opens a Welcome, or returns `nil` if it is sealed to no KeyPackage whose private keys the
+	/// scheme has, is malformed, or names a `group_id` that doesn't commit to its two
+	/// KeyPackages.
+	func inspect(_ welcome: Data) -> InspectedWelcome?
+
+	/// Returns the group that a Welcome admits this member to, or `nil` if there can never be
+	/// one, such as when the initiator's leaf in it is not the one in `initiator`.
+	///
+	/// It needs no private key but those in `welcome`.
+	///
+	/// - Parameter initiator: The record that holds the KeyPackage named by the Welcome.
+	func join(_ welcome: InspectedWelcome, from initiator: KeyPackageRecord) -> Group?
+}
+
+/// A Welcome that was opened and not accepted yet.
+///
+/// Store it while it is held. "A Welcome kept for inspection keeps what it needs to be joined"
+/// (spec section 6.1.3), after the KeyPackage's private keys are deleted too.
+struct InspectedWelcome: Codable, Hashable, Sendable {
+	/// The `group_id`, which the scheme recomputed. It commits to both KeyPackages.
+	let groupID: Data
+	/// The initiator's KeyPackage, which the Welcome only names.
+	let initiatorKeyPackage: SlimKeyPackageRef
+	/// The encoded `Introduction`.
+	let introduction: Data
+	/// What the scheme needs to join, in its own encoding. It holds private keys.
+	let joinState: Data
+}
+
+/// This member's state of one MLS group of two.
+///
+/// It is a value, so that a message that turns out to be invalid or has to wait leaves no trace:
+/// apply it to a copy, and keep the copy only if the message is taken.
+protocol SessionGroup: Codable, Sendable {
+	/// This member's leaf.
+	var ownLeaf: SeatView { get }
+	/// The other member's leaf.
+	var peerLeaf: SeatView { get }
+
+	/// Returns the body of a put that carries the encoded envelope `frame`.
+	///
+	/// A commit "never causes a send of its own" (spec section 9.1), so this can also make one. If
+	/// it moves `ownLeaf`, check that with `Seat.checkCommit` too, and store the new seat with the
+	/// group. Store the group before the body is sent, since one message key must not protect two
+	/// frames.
+	mutating func protect(_ frame: Data) throws -> Data
+
+	/// Opens the body of a put that the other member made.
+	///
+	/// Throws if it isn't of this group, was opened before, or can't be opened yet.
+	mutating func unprotect(_ body: Data) throws -> UnprotectedBody
+}
+
+/// What the body of a put does to a group, and carries.
+struct UnprotectedBody: Hashable, Sendable {
+	/// The encoded envelope, or `nil` if the put carries only parts of a commit.
+	let frame: Data?
+	/// The sender's leaf as a commit leaves it, or `nil` if the put completes none.
+	///
+	/// Check it with `Seat.checkCommit` before keeping the group or reading `frame`.
+	let committedLeaf: SeatView?
+}

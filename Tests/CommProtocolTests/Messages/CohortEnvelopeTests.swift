@@ -57,9 +57,9 @@ struct CohortEnvelopeTests {
 			})
 	}
 
-	private func grants(in vector: Vector) throws -> [UInt64: Supply] {
+	static func supplies(_ grants: [Vector.Given]) throws -> [UInt64: Supply] {
 		try Dictionary(
-			uniqueKeysWithValues: vector.grants.map { given in
+			uniqueKeysWithValues: grants.map { given in
 				let grants = try given.grants.map {
 					Grant(
 						key: try #require(MailboxKey($0.key.bytes)),
@@ -80,7 +80,7 @@ struct CohortEnvelopeTests {
 			#expect(try frame.acks == acks(in: vector), name)
 			#expect(frame.content == vector.content?.bytes, name)
 			#expect(frame.thread?.bytes == vector.thread?.bytes, name)
-			#expect(try frame.grants == grants(in: vector), name)
+			#expect(try frame.grants == Self.supplies(vector.grants), name)
 			#expect(frame.standingGrant?.bytes == vector.standingGrant?.bytes, name)
 		}
 	}
@@ -92,7 +92,8 @@ struct CohortEnvelopeTests {
 			let frame = CohortEnvelope(
 				seq: vector.seq, content: content.bytes,
 				thread: try vector.thread.map { try #require(ThreadID($0.bytes)) },
-				acks: try acks(in: vector), grants: try grants(in: vector),
+				acks: try acks(in: vector),
+				grants: try Self.supplies(vector.grants),
 				standingGrant: try vector.standingGrant.map {
 					try #require(MailboxKey($0.bytes))
 				})
