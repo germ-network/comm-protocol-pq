@@ -76,6 +76,48 @@ struct ConversationFirstContactTests {
 	}
 
 	@Test(
+		"A founder whose pool is empty is answered through its standing grant, and gives grants once the pool has some",
+		arguments: [nil, "one"])
+	func foundsWithoutGrants(saying text: String?) throws {
+		var (alice, bob) = try makeStrangers()
+		alice.pool = GrantPool(relay: "alice.example.com")
+		try alice.start(with: bob, saying: text)
+		let welcome = try #require(alice.chat.deliveries.first)
+		#expect(try welcome.introduction(openedBy: bob)?.grants == [:])
+		try alice.deliver(to: &bob)
+		try bob.accept(from: alice)
+		#expect(bob.chat.texts == [text].compactMap(\.self))
+
+		for answer in ["two", "three"] { try bob.say(answer) }
+		let standingGrant = alice.chat.grants.standingGrant
+		#expect(
+			bob.chat.deliveries.map(\.key) == [standingGrant, standingGrant])
+		try bob.deliver(to: &alice)
+		#expect(alice.chat.texts == [text, "three", "two"].compactMap(\.self))
+
+		alice.pool.add(grants(1...20, host: "alice.example.com"))
+		try alice.say("four")
+		try alice.deliver(to: &bob)
+		try bob.say("five")
+		#expect(bob.chat.deliveries.last?.grant != nil)
+	}
+
+	@Test(
+		"Without grants, a peer that accepts without reading the founder's relay can answer once it has read it"
+	)
+	func answersOnceRelayIsKnown() throws {
+		var (alice, bob) = try makeStrangers()
+		alice.pool = GrantPool(relay: "alice.example.com")
+		try alice.start(joinedBy: &bob)
+		bob.chat.peerRelay = nil
+		#expect(throws: ConversationError.unreachable) { try bob.say("one") }
+		bob.chat.refresh(
+			with: alice.records(), by: bob.scheme(reading: alice), now: midnight)
+		try bob.say("one")
+		#expect(bob.chat.deliveries.map(\.key) == [alice.chat.grants.standingGrant])
+	}
+
+	@Test(
 		"A message at the DID mailbox of a peer that isn't admitted is ignored, though its session would open it, and one at the standing grant is not"
 	)
 	func enforcesPolicy() throws {
@@ -418,11 +460,10 @@ struct ConversationFirstContactTests {
 			] as [(Data, UInt64?)]
 		for (firstFrame, highest) in frames {
 			var (alice, bob) = try makeStrangers()
-			let introduction = try #require(
-				Introduction(
-					grants: [1: Supply(grants(1...2))],
-					standingGrant: alice.chat.grants.standingGrant,
-					firstFrame: firstFrame))
+			let introduction = Introduction(
+				grants: [1: Supply(grants(1...2))],
+				standingGrant: alice.chat.grants.standingGrant,
+				firstFrame: firstFrame)
 			let (_, welcome) = try alice.scheme(reading: bob).makeGroup(
 				from: alice.member.published, to: bob.member.published,
 				introduction: StrictCBOR.encode(introduction))

@@ -24,7 +24,7 @@
           "succession": {
             "type": "array",
             "maxLength": 64,
-            "description": "The most recent hops to the current identity key, oldest first; how many to keep is the poster's choice. Empty for a genesis identity key or when none are kept. A reader pinned before the oldest hop treats the change as not continuous.",
+            "description": "The most recent hops to the current identity key, oldest first; empty only for a genesis identity key. The newest hop is always kept. How many older ones to keep is the poster's choice, except during the transition from classical keys, when every hop stays. A reader pinned before the oldest hop treats the change as not continuous, unless a key monitor has the missing hops.",
             "items": {
               "type": "ref",
               "ref": "#hop"

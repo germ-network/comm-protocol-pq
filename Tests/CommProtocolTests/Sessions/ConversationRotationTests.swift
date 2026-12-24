@@ -411,9 +411,14 @@ struct ConversationRotationTests {
 
 		// One that throws withdraws nothing.
 		try alice.succeed(seed: 5)
-		alice.pool = GrantPool(relay: alice.member.published.relay)
 		let before = alice
-		#expect(throws: ConversationError.noGrants) { try alice.start(with: bob) }
+		var keyless = alice.scheme(reading: bob)
+		keyless.held = []
+		#expect(throws: InMemoryScheme.Failure.self) {
+			try alice.chat.startSession(
+				with: bob.records(), from: alice.member.published,
+				drawingOn: &alice.pool, by: keyless, now: midnight)
+		}
 		#expect(try alice.chat.snapshot == before.chat.snapshot)
 	}
 

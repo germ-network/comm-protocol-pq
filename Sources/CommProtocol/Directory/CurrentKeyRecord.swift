@@ -84,7 +84,8 @@ extension CurrentKeyRecord {
 	/// Returns the record's descriptor, or `nil` unless it is well formed, its key signed the
 	/// fields of format version 1 for the record of its suite, and `counter` is in range.
 	///
-	/// A suite-0 descriptor is never a record's: its key signs only the hop from it.
+	/// A suite-0 descriptor is never a record's: its key signs the declaration and the hop from it,
+	/// but no key record (spec section 7.3).
 	///
 	/// The caller checks that the record was read from that suite's path, and that `did` and the
 	/// descriptor's claim are the repository's DID.

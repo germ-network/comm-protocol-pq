@@ -38,11 +38,10 @@ struct IntroductionTests {
 	func codesKnownIntroductions() throws {
 		for vector in try VectorFile.load("introduction", as: [Vector].self) {
 			let standingGrant = try #require(MailboxKey(vector.standingGrant.bytes))
-			let introduction = try #require(
-				Introduction(
-					grants: CohortEnvelopeTests.supplies(vector.grants),
-					standingGrant: standingGrant,
-					firstFrame: vector.firstFrame?.bytes))
+			let introduction = Introduction(
+				grants: try CohortEnvelopeTests.supplies(vector.grants),
+				standingGrant: standingGrant,
+				firstFrame: vector.firstFrame?.bytes)
 			let name = Comment(rawValue: vector.name)
 			#expect(try StrictCBOR.encode(introduction) == vector.encoded.bytes, name)
 			let decoded = try StrictCBOR.decode(
@@ -66,7 +65,7 @@ struct IntroductionTests {
 	}
 
 	@Test(
-		"An introduction without grants or a standing grant, or with an empty map of grants, does not parse"
+		"An introduction without a standing grant, or with an empty map of grants, does not parse"
 	)
 	func rejectsBrokenIntroductions() throws {
 		let grants = CBORItem.map([(0, supply)])
@@ -75,7 +74,6 @@ struct IntroductionTests {
 		}
 
 		let broken: KeyValuePairs<String, CBORItem> = [
-			"no grants": .map([(3, standingGrant)]),
 			"no standing grant": .map([(2, grants)]),
 			"empty grants": .map([(2, .map([])), (3, standingGrant)]),
 			"null for grants": .map([(2, .null), (3, standingGrant)]),
@@ -136,16 +134,11 @@ struct IntroductionTests {
 		#expect(throws: EncodingError.self) { try StrictCBOR.encode(introduction) }
 	}
 
-	@Test("An introduction is not created without grants for each member it names")
-	func needsGrants() throws {
-		let key = MailboxKey(number: 9)
-		let supply = Supply(grants(1...1))
-		#expect(Introduction(grants: [0: supply], standingGrant: key) != nil)
-		let incomplete: [[UInt64: Supply]] = [
-			[:], [0: Supply([])], [0: supply, 1: Supply([])],
-		]
-		for grants in incomplete {
-			#expect(Introduction(grants: grants, standingGrant: key) == nil)
-		}
+	@Test("An introduction without grants leaves them out, and has none when read")
+	func leavesOutGrants() throws {
+		let introduction = Introduction(standingGrant: MailboxKey(number: 9))
+		let encoding = CBORItem.map([(3, standingGrant)])
+		#expect(try StrictCBOR.encode(introduction) == Data(encoding.encoding))
+		#expect(try decode(encoding) == introduction)
 	}
 }

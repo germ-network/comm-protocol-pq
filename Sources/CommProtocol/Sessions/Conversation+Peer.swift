@@ -19,9 +19,10 @@ extension Conversation {
 	///   one that was `unendorsed`, after a short wait of the application's choosing, or `stale`,
 	///   once the user was told that the record looks old. It then counts as a discontinuous change,
 	///   and is returned as one. Any other reading is ignored.
-	/// - Returns: What the key records said, or `nil` if none was usable. Then, or if it is
-	///   `unendorsed` or `stale`, no session can be founded, and the existing ones are to be shown
-	///   as unverified. The pins in it are stored already.
+	/// - Returns: What the key records said, or `nil` if none was usable. If it is `nil` or `stale`,
+	///   no session can be founded, and the existing ones are to be shown as unverified. If it is
+	///   `unendorsed`, none can be founded either, but the existing ones carry on (spec section 6.2).
+	///   The pins in it are stored already.
 	@discardableResult
 	public mutating func refresh(
 		with records: PeerRecords, by scheme: some SessionScheme<Group>, now: Date,
@@ -104,7 +105,7 @@ extension Conversation {
 	/// Returns whether this member can't send as `own` before it starts a session, or accepts one.
 	///
 	/// It is true also if `own` succeeded the key with which this member founded the active session,
-	/// and the peer hasn't answered there: "the recipient will refuse the earlier Welcome" (spec
+	/// and the peer hasn't answered there: "the recipient will not accept the earlier Welcome" (spec
 	/// section 8.1). What was sent there is probably lost. The peer's acknowledgements in the new
 	/// session tell so, and only the user sends it again.
 	///
@@ -122,18 +123,18 @@ extension Conversation {
 			|| (activeSession.unansweredGrant != nil && seated.depth < own.depth)
 	}
 
-	/// Returns whether this member's leaf in the active session is certified by the key of `own`.
+	/// Returns whether this member's leaf in the active session presents the descriptor `own`.
 	///
 	/// It is `false` if there is no active session.
 	///
 	/// After a routine succession, do nothing where it is `false`, unless `needsSession(as:)` is
-	/// `true`: `send` takes the key up. That waits for this member's turn and for something to send.
+	/// `true`: `send` takes `own` up. That waits for this member's turn and for something to send.
 	/// So if someone else may hold this member's keys, start a session in each conversation where this
 	/// is `false`, once the new key record is read. Leave out those without a session to replace, where
 	/// `needsSession(as:)` is `true` for every earlier descriptor too.
 	///
 	/// The earlier sessions keep the old leaf, and still receive until they are out of use. If the peer
-	/// writes in one it becomes active again, and this is `false` until `send` takes the key up there.
+	/// writes in one it becomes active again, and this is `false` until `send` takes `own` up there.
 	/// A new KeyPackage without a succession isn't enough against such a holder, who can then go on
 	/// founding sessions as this member (spec section 14.9).
 	public func presents(_ own: IdentityDescriptor) -> Bool {
@@ -151,7 +152,7 @@ extension Conversation {
 	/// section 8.5).
 	///
 	/// The Welcomes that this member made with an earlier identity key, of whichever lineage, and that
-	/// are still in `deliveries`, are removed: the peer would refuse them.
+	/// are still in `deliveries`, are removed: the peer won't accept them.
 	///
 	/// - Parameters:
 	///   - records: The peer's records, read for this call. They are used as in `refresh`.
@@ -159,7 +160,9 @@ extension Conversation {
 	///   - content: A first message, which the Welcome brings, or `nil` for none. It is sent as by
 	///     `send`.
 	///   - thread: The thread to send `content` in, or `nil` for the default one.
-	///   - pool: Gives the peer grants. Store it no later than the conversation.
+	///   - pool: Gives the peer grants. If it is empty, a peer that holds none answers through this
+	///     member's standing grant, for which it has to know this member's relay. Store it no later
+	///     than the conversation.
 	/// - Returns: What names the first message, or `nil` if there is none.
 	/// - Throws: `ConversationError`, an error of the scheme, or one that says why a receiver would
 	///   ignore `content`. Then nothing that the records said is kept either, not even a change of the
@@ -185,7 +188,6 @@ extension Conversation {
 		let introduction = Introduction(
 			grants: supplies, standingGrant: next.grants.standingGrant,
 			firstFrame: first?.frame)
-		guard let introduction else { throw ConversationError.noGrants }
 		let founded = try scheme.makeSession(
 			from: own, to: keyPackage, readAt: records.readAt, introducing: introduction
 		)

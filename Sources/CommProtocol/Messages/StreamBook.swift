@@ -118,9 +118,8 @@ struct StreamBook: Codable, Sendable {
 	/// discontinuously, accepted; hold the others.
 	///
 	/// - Returns: `nil`, with nothing recorded, if the frame is outside the current view: its
-	///   session was formed with an identity key that a discontinuous change replaced. "Whether to
-	///   show a frame that arrives on such a session is the application's to decide"; use nothing
-	///   else in it.
+	///   session was formed with an identity key that a discontinuous change replaced. Whether to
+	///   show its content is the application's to decide; use nothing else in it (spec section 9.2).
 	mutating func receive(_ seq: UInt64, from sender: SenderContext) -> Receipt? {
 		var successive = successiveViews(of: sender.member, startingIn: sender.lineage)
 		var view = successive.removeLast()
