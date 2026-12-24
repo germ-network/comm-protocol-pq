@@ -1282,7 +1282,7 @@ belongs to this protocol, not to a session scheme; the scheme only carries it
 ```cddl
 Introduction = {
   ; 1 is reserved for links (Section 6.1.4)
-  2 => { + uint => Supply },    ; grants: by member index, Grants for that member (Section 10.1)
+  ? 2 => { + uint => Supply },  ; grants: by member index, Grants for that member (Section 10.1)
   3 => bstr .size 32,           ; standingGrant: the founder's standing grant key (Section 10.4)
   ? 4 => bstr .cbor CohortEnvelope,  ; firstFrame: the founder's first frame in the session
   * int => any
@@ -1290,7 +1290,9 @@ Introduction = {
 ```
 
 - `grants` and `standingGrant` let each recipient reach the founder at once, before any
-  other message. A recipient ignores entries for indexes other than its own.
+  other message. A recipient ignores entries for indexes other than its own. A founder that
+  has no grants to give leaves `grants` out. A recipient that holds none then uses
+  `standingGrant` (Section 10.4).
 - `firstFrame` is the first frame the founder sends in the session, encoded as it would be
   in an MLS application message and numbered in the founder's stream like any other (Section
   9.2). A founder with nothing to say omits it.

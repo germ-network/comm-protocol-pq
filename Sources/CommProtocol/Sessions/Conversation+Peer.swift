@@ -159,7 +159,9 @@ extension Conversation {
 	///   - content: A first message, which the Welcome brings, or `nil` for none. It is sent as by
 	///     `send`.
 	///   - thread: The thread to send `content` in, or `nil` for the default one.
-	///   - pool: Gives the peer grants. Store it no later than the conversation.
+	///   - pool: Gives the peer grants. If it is empty, a peer that holds none answers through this
+	///     member's standing grant, for which it has to know this member's relay. Store it no later
+	///     than the conversation.
 	/// - Returns: What names the first message, or `nil` if there is none.
 	/// - Throws: `ConversationError`, an error of the scheme, or one that says why a receiver would
 	///   ignore `content`. Then nothing that the records said is kept either, not even a change of the
@@ -185,7 +187,6 @@ extension Conversation {
 		let introduction = Introduction(
 			grants: supplies, standingGrant: next.grants.standingGrant,
 			firstFrame: first?.frame)
-		guard let introduction else { throw ConversationError.noGrants }
 		let founded = try scheme.makeSession(
 			from: own, to: keyPackage, readAt: records.readAt, introducing: introduction
 		)

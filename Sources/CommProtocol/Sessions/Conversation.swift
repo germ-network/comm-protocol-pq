@@ -254,8 +254,6 @@ public enum ConversationError: Error, Hashable, Sendable {
 	/// There is no KeyPackage to start a session with: the peer has no usable identity key or
 	/// KeyPackage in the records, or this member's own is of another lineage.
 	case noUsableKeyPackage
-	/// The pool has no grant to give the peer. Add some, and try again.
-	case noGrants
 	/// No session may be used to send with this member's identity key. Start one.
 	case noSession
 	/// This member holds no grant from the peer, and `peerRelay`, which it needs then, is `nil`.

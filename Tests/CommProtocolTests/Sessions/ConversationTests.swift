@@ -142,11 +142,6 @@ struct ConversationTests {
 		try expectNoChange(alice, .noUsableKeyPackage) {
 			try start(&$0, with: bob.records(), as: other, by: scheme)
 		}
-		var poor = alice
-		poor.pool = GrantPool(relay: "alice.example.com")
-		try expectNoChange(poor, .noGrants) {
-			try start(&$0, with: bob.records(), by: scheme)
-		}
 		var keyless = scheme
 		keyless.held = []
 		try expectNoChange(alice, nil) {

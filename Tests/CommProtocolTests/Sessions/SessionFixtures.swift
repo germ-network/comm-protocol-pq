@@ -42,7 +42,7 @@ extension InMemoryScheme {
 
 /// What a founder tells a recipient with index 1.
 let sampleIntroduction = Introduction(
-	grants: [1: Supply(grants(1...2))], standingGrant: MailboxKey(number: 9))!
+	grants: [1: Supply(grants(1...2))], standingGrant: MailboxKey(number: 9))
 
 /// Returns `value` as it is after it was stored as JSON, and as CBOR.
 func stored<Value: Codable>(_ value: Value) throws -> [Value] {
