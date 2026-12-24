@@ -51,7 +51,7 @@ public protocol Relay: Sendable {
 	///     identity key.
 	///   - host: the relay the recipient's KeyPackage record names.
 	func deliver(
-		signedWelcome: Data, toDIDMailboxOf recipient: String, at host: String
+		signedWelcome: Data, toDIDMailboxOf recipient: DID, at host: String
 	) async throws
 }
 
@@ -62,7 +62,7 @@ public struct RelayEntry: Hashable, Sendable {
 		/// A grant's or a standing grant's.
 		case key(MailboxKey)
 		/// The DID mailbox of this sender.
-		case did(String)
+		case did(DID)
 	}
 
 	/// The relay's name for the entry, unique within its mailbox.

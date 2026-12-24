@@ -94,11 +94,11 @@ struct RelayTests {
 	/// Bob's relay "b", where he admits Alice.
 	private func didRelay() -> some Relay {
 		InMemoryRelay(
-			now: midnight, admitted: ["bob": ["alice"]],
+			now: midnight, admitted: [bobDID: [aliceDID]],
 			isWelcome: { $0 == Data("welcome".utf8) })
 	}
 
-	private func signed(_ body: String, by sender: String) throws -> Data {
+	private func signed(_ body: String, by sender: DID) throws -> Data {
 		try JSONEncoder().encode(
 			InMemoryRelay.SignedWelcome(sender: sender, body: Data(body.utf8)))
 	}
@@ -108,15 +108,15 @@ struct RelayTests {
 		let relay = didRelay()
 		await #expect(throws: InMemoryRelay.Refusal.notAWelcome) {
 			try await relay.deliver(
-				signedWelcome: signed("message", by: "alice"),
-				toDIDMailboxOf: "bob", at: "b")
+				signedWelcome: signed("message", by: aliceDID),
+				toDIDMailboxOf: bobDID, at: "b")
 		}
 		#expect(try await relay.fetch(from: "b") == [])
 
-		let welcome = try signed("welcome", by: "alice")
-		try await relay.deliver(signedWelcome: welcome, toDIDMailboxOf: "bob", at: "b")
+		let welcome = try signed("welcome", by: aliceDID)
+		try await relay.deliver(signedWelcome: welcome, toDIDMailboxOf: bobDID, at: "b")
 		let entries = try await relay.fetch(from: "b")
-		#expect(entries.map(\.mailbox) == [.did("alice")])
+		#expect(entries.map(\.mailbox) == [.did(aliceDID)])
 		#expect(entries.map(\.body) == [welcome])
 	}
 
@@ -125,8 +125,8 @@ struct RelayTests {
 		let relay = didRelay()
 		await #expect(throws: InMemoryRelay.Refusal.notAdmitted) {
 			try await relay.deliver(
-				signedWelcome: signed("welcome", by: "mallory"),
-				toDIDMailboxOf: "bob",
+				signedWelcome: signed("welcome", by: DID("did:plc:mallory")!),
+				toDIDMailboxOf: bobDID,
 				at: "b")
 		}
 		#expect(try await relay.fetch(from: "b") == [])

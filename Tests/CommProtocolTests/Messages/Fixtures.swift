@@ -6,6 +6,9 @@ let day: TimeInterval = 86_400
 /// A 00:00 UTC.
 let midnight = Date(timeIntervalSince1970: 20_000 * day)
 
+let aliceDID = DID("did:plc:alice")!
+let bobDID = DID("did:plc:bob")!
+
 extension MailboxKey {
 	/// A key told apart from others by `number`.
 	init(number: UInt8) {
