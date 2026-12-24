@@ -9,14 +9,18 @@ Needs requirements.txt, and https://github.com/trailofbits/sequencehash-py at th
 """
 
 import hashlib
+import hmac
 import json
 from functools import cache
+from itertools import count
+from math import ceil
 from pathlib import Path
 
 import cbor2
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey
 from cryptography.hazmat.primitives.asymmetric.mlkem import MLKEM768PrivateKey
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from sequencehash import SequenceHash
 
 HERE = Path(__file__).resolve().parent
@@ -44,6 +48,19 @@ SLIM_MLS = 0x000C  # draft-robert-mls-slim-01 Section 16.1
 APP_DATA_DICTIONARY = 0x0006  # draft-ietf-mls-extensions-09 Section 7.2.1
 # draft-robert-mls-slim-01 Section 7.2 leaves it TBD; this one is from the private-use range.
 OUTER_KEY_PACKAGE_HASH = 0x8001
+
+# Section 9.5: SEAL-attachment, a row of [SEAL] Section 7, with AES-256-GCM and HKDF-SHA-256
+SEAL_PROTOCOL = b"SEAL-RO-v1"
+SEAL_AEAD = 0x0002
+SEAL_KDF = 0x0001
+SEAL_SNAPSHOT = 0x0003  # the epoch digest tree
+SEAL_CIPHERTEXT_DIGEST = 1
+SEAL_DERIVED_NONCE = 1
+SEGMENT_MAX = 65536
+EPOCH_LENGTH = 10  # the logarithm of an epoch's segment count
+SEAL_HASH_SIZE = 32
+SEAL_TAG_SIZE = 16
+SEAL_NONCE_SIZE = 12
 
 
 def u16(value):
@@ -442,6 +459,161 @@ def content():
     return cases
 
 
+def seal_digest(data):
+    """LH ([RAAE] Section 4.3)."""
+    return hmac.digest(b"raAE-LP-v1", data, "sha256")
+
+
+def seal_encode(*fields):
+    """[RAAE] Section 4.3, which has a digest stand for a longer field."""
+    assert all(len(field) <= 0xFFFE for field in fields)
+    return b"".join(u16(len(field)) + field for field in fields)
+
+
+def seal_kdf(label, key, info, size=SEAL_HASH_SIZE):
+    """[RAAE] Section 4.3.1, with one block of HKDF-Expand."""
+    assert size <= 32
+    prk = hmac.digest(SEAL_PROTOCOL, seal_encode(SEAL_PROTOCOL, label, key), "sha256")
+    info = seal_encode(SEAL_PROTOCOL, label, *info, u16(size))
+    return hmac.digest(prk, info + b"\1", "sha256")[:size]
+
+
+def payload_info(salt):
+    """[RAAE] Section 4.4.1."""
+    return [u16(SEAL_AEAD), u32(SEGMENT_MAX), u16(SEAL_KDF), u16(SEAL_SNAPSHOT),
+            bytes([SEAL_CIPHERTEXT_DIGEST]), bytes([SEAL_DERIVED_NONCE]), bytes([EPOCH_LENGTH]),
+            salt]
+
+
+def encrypt_segments(key, parameters, segments):
+    """The AEAD output of each segment, and its leaf ([RAAE] Sections 4.5, 4.7.2 and 4.8.1).
+
+    A leaf ends in the segment's associated data, which is empty with a derived nonce and no A_i.
+    """
+    payload_key = seal_kdf(b"payload_key", key, parameters)
+    nonce_base = int.from_bytes(seal_kdf(b"nonce_base", key, parameters, SEAL_NONCE_SIZE), "big")
+    sealed = []
+    for index, segment in enumerate(segments):
+        epoch_key = seal_kdf(b"epoch_key", payload_key, [u64(index >> EPOCH_LENGTH)])
+        counter = index << 1 | (index == len(segments) - 1)
+        nonce = (nonce_base ^ counter).to_bytes(SEAL_NONCE_SIZE, "big")
+        output = AESGCM(epoch_key).encrypt(nonce, segment, None)
+        ciphertext, tag = output[:-SEAL_TAG_SIZE], output[-SEAL_TAG_SIZE:]
+        sealed.append((ciphertext, seal_digest(ciphertext) + tag + u64(counter)))
+    return sealed
+
+
+def epoch_digest_tree(snap_key, context, leaves):
+    """The epoch heads and the keyed snapshot ([SEAL] Section 5.3)."""
+    size = 1 << EPOCH_LENGTH
+    epochs = [leaves[start:start + size] for start in range(0, len(leaves), size)]
+    heads = [seal_kdf(b"snap_epoch", snap_key, [
+        *context, u64(len(epoch)), seal_digest(seal_encode(*epoch))]) for epoch in epochs]
+    return heads, seal_kdf(b"snap_epoch_root", snap_key, [
+        *context, u64(len(leaves)), seal_digest(b"".join(heads))])
+
+
+def seal_header_length(segments):
+    """[SEAL] Section 4.5: the salt, commitment and snapshot, the epoch heads, the entries."""
+    epochs = ceil(segments / (1 << EPOCH_LENGTH))
+    return (32 + (2 + epochs) * SEAL_HASH_SIZE
+            + segments * (SEAL_HASH_SIZE + SEAL_TAG_SIZE))
+
+
+def leading_slot(segments):
+    return -seal_header_length(segments) % SEGMENT_MAX
+
+
+def longest_from_slot(segments):
+    return leading_slot(segments) + (segments - 1) * SEGMENT_MAX
+
+
+def segments_from_slot(length):
+    """The fewest segments that fill the slot with none empty; None where no count does."""
+    if length <= leading_slot(1):
+        return 1
+    fewest = ceil(length / SEGMENT_MAX)  # fewer can't hold it; two more would leave one empty
+    return next((segments for segments in (fewest, fewest + 1) if leading_slot(segments)
+                 and 0 <= longest_from_slot(segments) - length < SEGMENT_MAX), None)
+
+
+def attachment_geometry(length):
+    """The length of the padding, and of each segment (Section 9.5)."""
+    segments = segments_from_slot(length)
+    if segments is None:
+        segments = ceil(length / SEGMENT_MAX)
+        padding, first = leading_slot(segments), SEGMENT_MAX
+    else:
+        padding, first = 0, min(length, leading_slot(segments))
+    if segments == 1:
+        return padding, [first]
+    last = length - first - (segments - 2) * SEGMENT_MAX
+    return padding, [first, *[SEGMENT_MAX] * (segments - 2), last]
+
+
+@cache
+def attachment_edges():
+    first = next(length for length in (longest_from_slot(segments) + 1 for segments in count(1))
+                 if segments_from_slot(length) is None)
+    last = next(length for length in count(first) if segments_from_slot(length + 1) is not None)
+    return {"longest of 1 segment": longest_from_slot(1),
+            "longest of 2 segments": longest_from_slot(2),
+            "longest of 1 epoch": longest_from_slot(1 << EPOCH_LENGTH),
+            "first of the first padded run": first,
+            "longest of its first segment count": ceil(first / SEGMENT_MAX) * SEGMENT_MAX,
+            "last of the first padded run": last}
+
+
+def attachment_length(case):
+    if "plaintextLength" in case:
+        return case["plaintextLength"]
+    return attachment_edges()[case["edge"]] + case.get("add", 0)
+
+
+def attachment():
+    cases = []
+    for case in INPUTS["attachment"]:
+        key, salt = unhex(case["contentKey"]), unhex(case["salt"])
+        plaintext = bytes(i % 251 for i in range(attachment_length(case)))
+        plaintext_digest = seal_digest(plaintext)
+        padding, lengths = attachment_geometry(len(plaintext))
+        ends = [sum(lengths[:i + 1]) for i in range(len(lengths))]
+        parameters = payload_info(salt)
+        commitment = seal_kdf(b"commit", key, [*parameters, plaintext_digest])
+        sealed = encrypt_segments(key, parameters, [
+            plaintext[end - length:end] for end, length in zip(ends, lengths)])
+        heads, snapshot = epoch_digest_tree(
+            seal_kdf(b"snap_key", key, parameters), [*parameters, commitment],
+            [leaf for _, leaf in sealed])
+        seal_header = salt + commitment + snapshot
+        entries = [leaf[:SEAL_HASH_SIZE + SEAL_TAG_SIZE] for _, leaf in sealed]
+        header = b"".join([seal_header, *heads, *entries])
+        assert len(header) == seal_header_length(len(lengths))
+        blob = b"".join([header, bytes(padding), *(ciphertext for ciphertext, _ in sealed)])
+        cases.append({
+            "name": case["name"], "plaintextLength": len(plaintext),
+            **pick(case, "contentKey", "salt"),
+            "sealHeader": seal_header, "ciphertextDigest": seal_digest(blob),
+            "plaintextDigest": plaintext_digest,
+            "prefixDigests": [seal_digest(plaintext[:end]) for end in ends], "blob": blob,
+        })
+    return cases
+
+
+def attachment_layout():
+    cases = []
+    for case in INPUTS["attachment-layout"]:
+        length = attachment_length(case)
+        padding, lengths = attachment_geometry(length)
+        header = seal_header_length(len(lengths))
+        cases.append({
+            "name": case["name"], "plaintextLength": length, "segmentCount": len(lengths),
+            "headerLength": header, "paddingLength": padding, "firstSegmentLength": lengths[0],
+            "blobLength": header + padding + length,
+        })
+    return cases
+
+
 def identity_signatures():
     cases = []
     for case in INPUTS["identity-signatures"]:
@@ -476,6 +648,8 @@ for area, cases in {
     "cohort-envelope": cohort_envelope(),
     "introduction": introduction(),
     "content": content(),
+    "attachment": attachment(),
+    "attachment-layout": attachment_layout(),
     "identity-signatures": identity_signatures(),
     "sequence-hash": sequence_hashes(),
 }.items():
