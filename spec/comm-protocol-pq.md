@@ -558,7 +558,7 @@ offline link their pin to the current descriptor.
 | Field | Type | Content |
 |---|---|---|
 | `keyPackage` | bytes | an MLSMessage with a SlimMLS KeyPackage ([SLIM] Sections 7 and 11) whose leaf credential is in the `prejoin` context |
-| `objects` | array of bytes | the large objects the KeyPackage references, each in the TLS encoding that its reference hashes ([SLIM] Section 4), in any order |
+| `objects` | array of bytes | the large objects the KeyPackage references, each in the TLS encoding that its reference hashes ([SLIM] Section 4), with its length in front, in any order |
 | `relay` | string | hostname of the account's messaging relay (Section 10) |
 | `counter` | integer | the KeyPackage-record counter: increases with every KeyPackage-record write in this lineage, shared across suites; at most 2^53 − 1 |
 | `sigV1` | bytes | the identity-key signature below |
