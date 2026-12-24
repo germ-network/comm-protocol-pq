@@ -1,9 +1,12 @@
 /// What a DID's key record says of its identity key, compared with the reader's pin.
 ///
-/// Each case carries the pin to store. A reader that gets none has "no usable binding": it keeps
-/// its pin, starts no session with the DID, and shows existing ones as unverified (spec
+/// Each case carries the pin to store. If the stored pin is no longer the one that this reading was
+/// compared with, store nothing and read again. A reader that gets none has "no usable binding": it
+/// keeps its pin, starts no session with the DID, and shows existing ones as unverified (spec
 /// section 6.2).
-enum KeyRecordReading: Hashable, Sendable {
+///
+/// Get one only by reading: a case made from a stored pin doesn't tell that its key is held.
+public enum KeyRecordReading: Hashable, Sendable {
 	/// The key is the pinned one or its continuous successor, or the first that the reader sees.
 	case accepted(Pin)
 	/// The key replaces the pinned one with no proof that the same user holds it. New
@@ -11,7 +14,8 @@ enum KeyRecordReading: Hashable, Sendable {
 	case discontinuous(Pin)
 	/// The key succeeds the pinned one, but the authorities have not endorsed these successions.
 	///
-	/// Store `holding`, which stays at the earlier key, and read again with the endorsements. After
+	/// Store `holding`, which stays at the earlier key, and read again with the record that each
+	/// hop's `predecessor.authority` keeps for the DID at `RecordPath.authority(for:)`. After
 	/// a short wait of the application's choosing, store `accepting` instead, and treat the change
 	/// as discontinuous. If `holding` is no longer the stored pin by then, read again instead.
 	case unendorsed([SuccessionHop], holding: Pin, accepting: Pin)
@@ -25,6 +29,34 @@ enum KeyRecordReading: Hashable, Sendable {
 }
 
 extension KeyRecordReading {
+	/// Reads the key record of `did` by spec section 6.2, or returns `nil` if none of `records` is
+	/// usable: each is invalid, of a superseded lineage, or in the pinned lineage a replay, a
+	/// downgrade or a rollback, or `pin` is of another DID.
+	///
+	/// Read first with no endorsements. Only if the result is `unendorsed` are any needed.
+	///
+	/// - Parameters:
+	///   - records: The key records that the reader's key monitors gave, in any order. Read them
+	///     together: one at a time, the result would depend on the order.
+	///   - pin: The pin from the last reading, or `nil` at first contact.
+	///   - authorityRecords: The records in which key change authorities endorse successions of
+	///     `did`, in any order. One that lists a succession endorses it, whatever another says.
+	public init?(
+		of did: DID, from records: [VerifiedRecord<CurrentKeyRecord>],
+		comparedWith pin: Pin?,
+		endorsedBy authorityRecords: [VerifiedRecord<AuthorityRecord>] = []
+	) {
+		let path = RecordPath.authority(for: did)
+		self.init(of: did, from: records, comparedWith: pin) { hop in
+			guard let proofHash = try? hop.proof.proofHash else { return false }
+			return authorityRecords.contains {
+				$0.repository == hop.predecessor.authority && $0.path == path
+					&& $0.record.did == did
+					&& $0.record.proofs.contains(proofHash)
+			}
+		}
+	}
+
 	/// Reads the key record of `did` by spec section 6.2, or returns `nil` if none of `records` is
 	/// usable: each is invalid, of a superseded lineage, or in the pinned lineage a replay, a
 	/// downgrade or a rollback, or `pin` is of another DID.

@@ -85,20 +85,19 @@ struct RepositoryReaderTests {
 					did: DID("did:web:key.example")!, counter: 41,
 					signatures: [1: Data([11, 12])]))
 
-		for keyPackage in [
-			try reader.keyPackage(of: .suite1, provenByCAR: car),
-			try reader.replacedKeyPackage(of: .suite1, provenByCAR: car),
-		] {
-			let keyPackage = try #require(keyPackage)
-			try check(keyPackage, .keyPackage(.suite1), SampleRecord.keyPackage)
-			#expect(
-				keyPackage.record
-					== KeyPackageRecord(
-						keyPackage: Data([21, 22]),
-						objects: [Data([23]), Data([24, 25])],
-						relay: "relay.example", counter: 42,
-						signatures: [1: Data([26, 27, 28, 29])]))
-		}
+		let keyPackage = try #require(
+			try reader.keyPackage(of: .suite1, provenByCAR: car))
+		try check(keyPackage, .keyPackage(.suite1), SampleRecord.keyPackage)
+		#expect(
+			keyPackage.record
+				== KeyPackageRecord(
+					keyPackage: Data([21, 22]),
+					objects: [Data([23]), Data([24, 25])],
+					relay: "relay.example", counter: 42,
+					signatures: [1: Data([26, 27, 28, 29])]))
+		#expect(
+			try reader.replacedKeyPackage(of: .suite1, provenByCAR: car)
+				== ReplacedKeyPackageRecord(keyPackage))
 
 		let policy = try #require(try reader.blueskyPolicy(provenByCAR: car))
 		try check(policy, .blueskyPolicy, SampleRecord.blueskyPolicy)
