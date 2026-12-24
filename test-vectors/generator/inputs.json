@@ -1124,6 +1124,95 @@
 			"isFromLaterVersion": true
 		}
 	],
+	"attachment": [
+		{
+			"name": "empty",
+			"plaintextLength": 0,
+			"contentKey": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+			"salt": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+		},
+		{
+			"name": "one short segment",
+			"plaintextLength": 300,
+			"contentKey": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+			"salt": "606162636465666768696a6b6c6d6e6f707172737475767778797a7b7c7d7e7f"
+		},
+		{
+			"name": "two segments, the second as short as one can be",
+			"edge": "longest of 1 segment",
+			"add": 1,
+			"contentKey": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9f",
+			"salt": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf"
+		}
+	],
+	"attachment-layout": [
+		{
+			"name": "empty",
+			"plaintextLength": 0
+		},
+		{
+			"name": "one byte",
+			"plaintextLength": 1
+		},
+		{
+			"name": "the longest of one segment",
+			"edge": "longest of 1 segment"
+		},
+		{
+			"name": "the shortest of two segments",
+			"edge": "longest of 1 segment",
+			"add": 1
+		},
+		{
+			"name": "the longest of two segments",
+			"edge": "longest of 2 segments"
+		},
+		{
+			"name": "the shortest of three segments",
+			"edge": "longest of 2 segments",
+			"add": 1
+		},
+		{
+			"name": "the longest of one epoch, 1024 segments",
+			"edge": "longest of 1 epoch"
+		},
+		{
+			"name": "the shortest of two epochs",
+			"edge": "longest of 1 epoch",
+			"add": 1
+		},
+		{
+			"name": "the last before the first padded run",
+			"edge": "first of the first padded run",
+			"add": -1
+		},
+		{
+			"name": "the first of the first padded run",
+			"edge": "first of the first padded run"
+		},
+		{
+			"name": "the last of that run with zeros in the slot",
+			"edge": "longest of its first segment count"
+		},
+		{
+			"name": "the first of that run whose header ends on a boundary",
+			"edge": "longest of its first segment count",
+			"add": 1
+		},
+		{
+			"name": "the last of the first padded run",
+			"edge": "last of the first padded run"
+		},
+		{
+			"name": "the first after the first padded run",
+			"edge": "last of the first padded run",
+			"add": 1
+		},
+		{
+			"name": "above 4 GiB",
+			"plaintextLength": 5000000000
+		}
+	],
 	"identity-signatures": [
 		{
 			"suite": 0,
