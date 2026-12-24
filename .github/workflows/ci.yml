@@ -61,3 +61,24 @@ jobs:
         with:
           persist-credentials: false
       - run: swift format lint --strict -r -p Package.swift Sources Tests
+
+  vectors:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: trailofbits/sequencehash-py
+          ref: e64f2026bc9698c5ec032101f2ff4e54ec3f7cec
+          path: sequencehash-py
+          persist-credentials: false
+      - run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --require-hashes -r test-vectors/generator/requirements.txt
+      - run: PYTHONPATH=sequencehash-py "$RUNNER_TEMP/venv/bin/python" test-vectors/generator/generate.py
+      - run: |
+          git add -A test-vectors
+          git diff --cached --exit-code
