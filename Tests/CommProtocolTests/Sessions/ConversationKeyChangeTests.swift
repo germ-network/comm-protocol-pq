@@ -153,7 +153,7 @@ struct ConversationKeyChangeTests {
 		#expect(alice.chat.deliveryState(of: other) == .sent)
 		#expect(alice.chat.grants.heldStandingGrant(from: 1) == MailboxKey(number: 202))
 		try alice.say("three")
-		#expect(alice.chat.deliveries.last?.grant?.host == "bob.example.com")
+		#expect(alice.chat.deliveries.last?.key == MailboxKey(number: 202))
 		// Nor does the mailbox it came to tell what the new key has left.
 		#expect(try alice.chat.deliveries.last?.frame?.grants == [:])
 	}
@@ -199,6 +199,35 @@ struct ConversationKeyChangeTests {
 		try bob.deliver(to: &alice)
 		#expect(alice.chat.deliveryState(of: next) == .delivered)
 		#expect(alice.chat.deliveryState(of: reference) == .sent)
+	}
+
+	@Test(
+		"After a discontinuous change the Welcome and messages take the DID mailbox, though grants and a standing grant were held"
+	)
+	func leavesOldMailboxes() throws {
+		var (alice, bob) = try makeAcquaintances()
+		try alice.say("one")
+		#expect(alice.chat.deliveries.last?.grant != nil)
+		#expect(alice.chat.grants.heldStandingGrant(from: 1) != nil)
+		try bob.startLineage(seed: 3, standingGrant: 203)
+		try alice.start(with: bob)
+		try alice.say("two")
+		#expect(alice.chat.deliveries.map(\.key) == [nil, nil])
+
+		try alice.deliver(to: &bob)
+		try bob.accept(from: alice)
+		#expect(bob.chat.texts == ["Hi", "two"])
+		try bob.say("Hi again")
+		try bob.deliver(to: &alice)
+		// Bob doesn't know that Alice dropped the grants he gave her. Her use of the standing grant
+		// tells him.
+		try alice.say("three")
+		#expect(alice.chat.deliveries.last?.key == MailboxKey(number: 203))
+		try alice.deliver(to: &bob)
+		try bob.say("four")
+		try bob.deliver(to: &alice)
+		try alice.say("five")
+		#expect(alice.chat.deliveries.last?.grant != nil)
 	}
 
 	@Test(
@@ -379,7 +408,8 @@ struct ConversationKeyChangeTests {
 
 		// A session that is over is no way out for what comes later.
 		alice.chat.receive(
-			Data("later".utf8), at: alice.chat.grants.standingGrant, by: alice.scheme(),
+			Data("later".utf8), through: .mailbox(alice.chat.grants.standingGrant),
+			by: alice.scheme(),
 			now: midnight - 1)
 		#expect(alice.chat.stalledSince == midnight - 1)
 

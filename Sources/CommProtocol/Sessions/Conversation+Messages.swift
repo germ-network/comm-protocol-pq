@@ -22,28 +22,18 @@ extension Conversation {
 			throw ConversationError.noSession
 		}
 		var (next, nextPool) = (self, pool)
-		guard let address = next.grants.takeAddress(for: peerIndex, now: now) else {
-			throw ConversationError.unreachable
+		let address = next.grants.takeAddress(for: peerIndex, now: now)
+		if peerRelay == nil {
+			guard case .grant = address else { throw ConversationError.unreachable }
 		}
-		if case .standingGrant = address, peerRelay == nil {
-			throw ConversationError.unreachable
-		}
-		let encoded = try StrictCBOR.encode(content)
-		let write = try Write(
-			encoded, by: own, in: cohort, viewOrdinal: ownViewOrdinal,
-			seq: sent.lastSeq + 1, thread: thread)
 		var session = sessions[index].session
-		let (seq, acks) = next.sent.takeNextFrame(
-			writing: write.reference,
-			toSeats: [peerIndex: session.peerSeat.descriptor.lineageID],
-			acknowledging: received)
-		let frame = CohortEnvelope(
-			seq: seq, content: encoded, thread: thread, acks: acks,
-			grants: next.grants.topUp(from: &nextPool, now: now),
-			standingGrant: next.grants.includeStandingGrant(inFrame: seq))
+		let (frame, write) = try next.makeFrame(
+			carrying: content, in: thread,
+			toSeatOf: session.peerSeat.descriptor.lineageID, drawingOn: &nextPool,
+			now: now)
 
 		let ownLeaf = session.group.ownLeaf
-		let body = try session.group.protect(StrictCBOR.encode(frame))
+		let body = try session.group.protect(frame)
 		if session.group.ownLeaf != ownLeaf {
 			let verdict = session.ownSeat.checkCommit(to: session.group.ownLeaf) { _ in
 				nil
@@ -54,11 +44,34 @@ extension Conversation {
 			session.ownSeat = seat
 		}
 		next.sessions[index].session = session
-		next.messages.apply(write)
-		next.deliveryStates[write.reference] = .sent
 		next.deliveries.append(.message(body, to: address))
 		(self, pool) = (next, nextPool)
-		return write.reference
+		return write
+	}
+
+	/// Makes the encoded envelope of the next frame, and records it and its write as sent.
+	///
+	/// If it throws, drop this value and `pool`: they may have changed.
+	///
+	/// - Parameter lineage: The lineage of the peer's seat in the session that will carry it.
+	mutating func makeFrame(
+		carrying content: Content, in thread: ThreadID?, toSeatOf lineage: LineageID,
+		drawingOn pool: inout GrantPool, now: Date
+	) throws -> (frame: Data, write: MessageRef) {
+		let encoded = try StrictCBOR.encode(content)
+		let write = try Write(
+			encoded, by: own, in: cohort, viewOrdinal: ownViewOrdinal,
+			seq: sent.lastSeq + 1, thread: thread)
+		let (seq, acks) = sent.takeNextFrame(
+			writing: write.reference, toSeats: [peerIndex: lineage],
+			acknowledging: received)
+		let frame = CohortEnvelope(
+			seq: seq, content: encoded, thread: thread, acks: acks,
+			grants: grants.topUp(from: &pool, now: now),
+			standingGrant: grants.includeStandingGrant(inFrame: seq))
+		messages.apply(write)
+		deliveryStates[write.reference] = .sent
+		return (try StrictCBOR.encode(frame), write.reference)
 	}
 
 	/// Returns what is known of the fate of a write this member sent, or `nil` if it sent none
@@ -69,64 +82,74 @@ extension Conversation {
 
 	// MARK: Receiving
 
-	/// Takes a body that was delivered to a mailbox of this conversation, whether a message or a
-	/// Welcome.
+	/// Takes a body from the peer, whether a message or a Welcome.
 	///
 	/// A message goes to `messages`, or if its session is over to `doubtfulWrites`. What can't be
 	/// taken yet is held, and tried again by each call that could change that. A Welcome goes to
-	/// `welcomes`.
+	/// `welcomes`. A message may come before the Welcome to its session, and waits until that is
+	/// accepted.
 	///
 	/// Acknowledge it to the relay once the conversation is stored.
 	///
-	/// - Parameter key: The key of the mailbox. A body at one that isn't in `grants.ownMailboxKeys` is
-	///   ignored.
+	/// - Parameters:
+	///   - body: The body, without the relay's signed payload that wraps one at a DID mailbox.
+	///   - route: The way it came. A body at a mailbox whose key isn't in `grants.ownMailboxKeys` is
+	///     ignored, and so is a message at the DID mailbox of a peer that isn't admitted. A Welcome of
+	///     such a peer is disposed of. At a predecessor's grant, only a Welcome is kept to wait.
 	public mutating func receive(
-		_ body: Data, at key: MailboxKey, by scheme: some SessionScheme<Group>, now: Date
+		_ body: Data, through route: DeliveryRoute, by scheme: some SessionScheme<Group>,
+		now: Date
 	) {
 		discardExpired(now: now)
-		guard grants.ownMailboxKeys.contains(key),
-			takenBodies[Self.digest(of: body)] == nil,
+		if let key = route.key, !grants.ownMailboxKeys.contains(key) { return }
+		guard takenBodies[Self.digest(of: body)] == nil,
 			!heldBodies.contains(where: { $0.body == body })
 		else { return }
-		let arrived = HeldBody(body: body, key: key, receivedAt: now)
-		if take(arrived, now: now) {
+		let arrived = HeldBody(body: body, key: route.key, receivedAt: now)
+		let takesMessages = route != .didMailbox(isAdmitted: false)
+		if takesMessages, take(arrived, now: now) {
 			retryHeld(now: now)
 		} else if let welcome = scheme.inspect(body) {
-			let isStandingGrant = grants.registeredStandingGrants.contains(key)
-			hold(
-				welcome, isAdmitted: isStandingGrant,
-				bypassingPolicy: isStandingGrant, now: now)
-		} else {
+			hold(welcome, from: route, now: now)
+		} else if takesMessages, route != .predecessorGrant {
 			heldBodies.append(arrived)
 		}
 	}
 
-	/// Takes a Welcome that came another way than to a mailbox of this conversation.
-	///
-	/// - Parameter welcome: The Welcome. The relay's signed payload is taken off.
-	public mutating func receive(
-		welcome: Data, through route: WelcomeRoute, by scheme: some SessionScheme<Group>,
-		now: Date
-	) {
-		discardExpired(now: now)
-		guard let welcome = scheme.inspect(welcome) else { return }
-		switch route {
-		case .didMailbox(let isAdmitted):
-			hold(welcome, isAdmitted: isAdmitted, bypassingPolicy: false, now: now)
-		case .predecessorGrant:
-			hold(welcome, isAdmitted: true, bypassingPolicy: true, now: now)
-		}
-	}
-
 	private mutating func hold(
-		_ welcome: InspectedWelcome, isAdmitted: Bool, bypassingPolicy: Bool, now: Date
+		_ welcome: InspectedWelcome, from route: DeliveryRoute, now: Date
 	) {
 		guard !welcomes.contains(where: { $0.id == welcome.groupID }),
-			welcomeBook.admit(welcome, isAdmitted: isAdmitted)
+			!welcomeBook.decided.contains(welcome.groupID)
 		else { return }
+		let isAdmitted =
+			switch route {
+			case .mailbox(let key): grants.registeredStandingGrants.contains(key)
+			case .didMailbox(let isAdmitted): isAdmitted
+			case .predecessorGrant: true
+			}
+		guard welcomeBook.admit(welcome, isAdmitted: isAdmitted) else {
+			discardUnclaimed(afterWelcomeFrom: route)
+			return
+		}
 		welcomes.append(
 			PendingWelcome(
-				welcome: welcome, bypassesPolicy: bypassingPolicy, receivedAt: now))
+				welcome: welcome, route: route, receivedAt: now))
+	}
+
+	/// Discards what the DID mailbox brought and is held, if no Welcome and no session is left
+	/// that could open it. Call it whenever a Welcome that came by `route` was disposed of.
+	///
+	/// A Welcome to a mailbox that this member gave counts for nothing here. Who founds a session
+	/// through one also writes there, and anyone who learnt of it can put a Welcome there.
+	///
+	/// Any session that isn't over keeps all of it: one may be a commit that waits for a key, and
+	/// without that the session would never open what comes after it.
+	mutating func discardUnclaimed(afterWelcomeFrom route: DeliveryRoute) {
+		guard route.key == nil, !welcomes.contains(where: { $0.route.key == nil }),
+			sessions.allSatisfy(\.isOver)
+		else { return }
+		heldBodies.removeAll { $0.key == nil }
 	}
 
 	private static func digest(of body: Data) -> Data {
@@ -188,7 +211,9 @@ extension Conversation {
 			sessions[index].session = session
 			if !sessions[index].isOver {
 				recordUse(ofSessionAt: index, now: now)
-				grants.recordDelivery(to: arrived.key, from: peerIndex)
+				if let key = arrived.key {
+					grants.recordDelivery(to: key, from: peerIndex)
+				}
 			}
 			takenBodies[Self.digest(of: arrived.body)] = now
 			if let frame = opened.frame {
@@ -210,11 +235,15 @@ extension Conversation {
 		}
 	}
 
-	private mutating func takeFrame(
+	/// Takes a frame that `pooled`, one of `sessions`, brought.
+	///
+	/// - Returns: Its write if that went to `messages`.
+	@discardableResult
+	mutating func takeFrame(
 		_ encoded: Data, in pooled: PooledSession<Group>, now: Date
-	) {
+	) -> Write? {
 		guard let frame = try? StrictCBOR.decode(CohortEnvelope.self, from: encoded) else {
-			return
+			return nil
 		}
 		let sender = pooled.session.peer
 		let receipt = pooled.isOver ? nil : received.receive(frame.seq, from: sender)
@@ -233,12 +262,13 @@ extension Conversation {
 			let write = try? Write(
 				content, by: peer, in: cohort, viewOrdinal: viewOrdinal,
 				seq: frame.seq, thread: frame.thread)
-		else { return }
-		if receipt == nil {
+		else { return nil }
+		guard receipt != nil else {
 			doubtfulWrites.append(write)
-		} else {
-			messages.apply(write)
+			return nil
 		}
+		messages.apply(write)
+		return write
 	}
 
 	/// Takes the acknowledgements and grants of a frame of the current view.
@@ -278,11 +308,16 @@ extension Conversation {
 	/// and call `refresh`. After a wait of the application's choosing, start a new session; the
 	/// messages stay held (spec section 14.11).
 	///
+	/// While this member is in no session that isn't over, what came through the DID mailbox doesn't
+	/// count: only a Welcome helps with that, and this member may have declined it.
+	///
 	/// - Complexity: O(*n*) in the number of sessions and of messages held.
 	public var stalledSince: Date? {
-		let lastFormedAt =
-			sessions.filter { !$0.isOver }.map(\.formedAt).max() ?? .distantPast
-		return heldBodies.map(\.receivedAt).filter { $0 >= lastFormedAt }.min()
+		let lastFormedAt = sessions.filter { !$0.isOver }.map(\.formedAt).max()
+		let stalled = heldBodies.filter { held in
+			lastFormedAt.map { held.receivedAt >= $0 } ?? (held.key != nil)
+		}
+		return stalled.map(\.receivedAt).min()
 	}
 
 	/// Discards what nothing can still need: whatever was held for an absence horizon, the sessions

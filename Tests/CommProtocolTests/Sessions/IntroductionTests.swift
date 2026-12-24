@@ -10,6 +10,7 @@ struct IntroductionTests {
 		let name: String
 		let grants: [CohortEnvelopeTests.Vector.Given]
 		let standingGrant: HexData
+		let firstFrame: HexData?
 		let encoded: HexData
 	}
 
@@ -40,7 +41,8 @@ struct IntroductionTests {
 			let introduction = try #require(
 				Introduction(
 					grants: CohortEnvelopeTests.supplies(vector.grants),
-					standingGrant: standingGrant))
+					standingGrant: standingGrant,
+					firstFrame: vector.firstFrame?.bytes))
 			let name = Comment(rawValue: vector.name)
 			#expect(try StrictCBOR.encode(introduction) == vector.encoded.bytes, name)
 			let decoded = try StrictCBOR.decode(
@@ -59,7 +61,7 @@ struct IntroductionTests {
 			try decode(
 				.map([
 					(1, [0]), (2, .map([(0, supply)])), (3, standingGrant),
-					(4, .null), (-1, .text("x")),
+					(5, .null), (-1, .text("x")),
 				])) == known)
 	}
 
@@ -98,6 +100,29 @@ struct IntroductionTests {
 		]
 		for (fault, item) in broken {
 			#expect(throws: DecodingError.self, "\(fault)") { try decode(item) }
+		}
+	}
+
+	@Test(
+		"A first frame is kept byte for byte even if it is no envelope, and must be a byte string"
+	)
+	func keepsFirstFrame() throws {
+		let fields: KeyValuePairs = [2: CBORItem.map([(0, supply)]), 3: standingGrant]
+		func encoding(of firstFrame: CBORItem) -> CBORItem {
+			.map(fields.map { ($0.key, $0.value) } + [(4, firstFrame)])
+		}
+		let envelope = try StrictCBOR.encode(CohortEnvelope(seq: 1, content: Data()))
+		for bytes in [envelope, Data("garbage".utf8), Data()] {
+			let item = encoding(of: .bytes(bytes))
+			let introduction = try decode(item)
+			#expect(introduction.firstFrame == bytes)
+			#expect(introduction.grants == [0: Supply(grants(1...1))])
+			#expect(try StrictCBOR.encode(introduction) == Data(item.encoding))
+		}
+
+		let broken: [CBORItem] = [.null, .text("a"), .integer(1), [1], .encoded(envelope)]
+		for item in broken {
+			#expect(throws: DecodingError.self) { try decode(encoding(of: item)) }
 		}
 	}
 

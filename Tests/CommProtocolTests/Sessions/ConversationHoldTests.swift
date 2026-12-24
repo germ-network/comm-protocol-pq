@@ -231,7 +231,7 @@ struct ConversationHoldTests {
 		try bob.receive(welcome)
 		let later = Data("later".utf8)
 		bob.chat.receive(
-			later, at: bob.chat.grants.standingGrant, by: bob.scheme(),
+			later, through: .mailbox(bob.chat.grants.standingGrant), by: bob.scheme(),
 			now: midnight)
 		#expect(bob.chat.takenBodies.count == 1)
 
@@ -239,12 +239,13 @@ struct ConversationHoldTests {
 			{ $0.chat.discardExpired(now: $1) },
 			{
 				$0.chat.receive(
-					Data("another".utf8), at: $0.chat.grants.standingGrant,
+					Data("another".utf8),
+					through: .mailbox($0.chat.grants.standingGrant),
 					by: $0.scheme(), now: $1)
 			},
 			{
 				$0.chat.receive(
-					welcome: Data("no Welcome".utf8),
+					Data("no Welcome".utf8),
 					through: .predecessorGrant,
 					by: $0.scheme(), now: $1)
 			},
@@ -274,7 +275,8 @@ struct ConversationHoldTests {
 		var (alice, bob) = try makeAcquaintances()
 		func hold(at time: TimeInterval) {
 			alice.chat.receive(
-				Data("body \(time)".utf8), at: alice.chat.grants.standingGrant,
+				Data("body \(time)".utf8),
+				through: .mailbox(alice.chat.grants.standingGrant),
 				by: alice.scheme(), now: midnight + time)
 		}
 		#expect(alice.chat.stalledSince == nil)

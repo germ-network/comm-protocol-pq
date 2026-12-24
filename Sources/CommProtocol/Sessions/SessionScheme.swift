@@ -31,6 +31,9 @@ public protocol SessionScheme<Group>: KeyPackageValidating {
 	/// Returns the group that a Welcome admits this member to, or `nil` if there can never be
 	/// one, such as when the initiator's leaf in it is not the one in `initiator`.
 	///
+	/// There is none either if the leaf key in `initiator` doesn't authenticate the introduction.
+	/// The caller takes what that says, a first message included, as the initiator's word.
+	///
 	/// It needs no private key but those in `welcome`.
 	///
 	/// - Parameter initiator: The record that holds the KeyPackage named by the Welcome.
