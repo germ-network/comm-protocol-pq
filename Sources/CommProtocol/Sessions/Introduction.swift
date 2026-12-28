@@ -6,7 +6,8 @@ import Foundation
 /// Read `grants` with `GrantBook.receive(grants:from:)`, which takes this member's own entry only,
 /// and `standingGrant` with `GrantBook.receive(introducedStandingGrant:from:)`.
 struct Introduction: Hashable, Sendable {
-	/// Grants for reaching the founder, by member index, each supply for one member alone.
+	/// Grants for reaching the founder, by member index, each supply for one member alone. If it is
+	/// empty, a recipient that holds none uses `standingGrant`.
 	///
 	/// In an introduction that was received, a supply may have no grants, since a receiver "skips
 	/// a group it cannot decode" (spec section 10.1). Such an introduction can't be encoded.
@@ -19,12 +20,10 @@ struct Introduction: Hashable, Sendable {
 	/// It may not parse, which does not make the introduction invalid.
 	let firstFrame: Data?
 
-	/// Creates the introduction of a session to found, or returns `nil` if `grants` or a supply in
-	/// it is empty, which the wire format can't express.
-	init?(grants: [UInt64: Supply], standingGrant: MailboxKey, firstFrame: Data? = nil) {
-		guard !grants.isEmpty, grants.values.allSatisfy({ !$0.grants.isEmpty }) else {
-			return nil
-		}
+	/// Creates the introduction of a session to found.
+	init(
+		grants: [UInt64: Supply] = [:], standingGrant: MailboxKey, firstFrame: Data? = nil
+	) {
 		self.grants = grants
 		self.standingGrant = standingGrant
 		self.firstFrame = firstFrame
@@ -48,10 +47,14 @@ extension Introduction: Codable {
 		firstFrame =
 			container.contains(.firstFrame)
 			? try container.superDecoder(forKey: .firstFrame).byteString() : nil
-		guard !grants.isEmpty else {
-			throw DecodingError.dataCorruptedError(
-				forKey: .grants, in: container,
-				debugDescription: "An introduction has grants.")
+	}
+
+	func encode(to encoder: any Encoder) throws {
+		var container = encoder.container(keyedBy: CodingKeys.self)
+		if !grants.isEmpty {
+			try container.encode(grants, forKey: .grants)
 		}
+		try container.encode(standingGrant, forKey: .standingGrant)
+		try container.encodeIfPresent(firstFrame, forKey: .firstFrame)
 	}
 }

@@ -62,8 +62,8 @@ public struct Conversation<Group: SessionGroup>: Codable, Sendable {
 	/// What came in a session that the peer's current identity key is no part of, oldest first. It
 	/// may not be from the peer.
 	///
-	/// "Whether to show a frame that arrives on such a session is the application's to decide"
-	/// (spec section 9.2). Pass one to `show(_:)`, or remove it.
+	/// Whether to show one is the application's to decide (spec section 9.2). Pass it to `show(_:)`,
+	/// or remove it.
 	///
 	/// If the peer's key didn't change since, someone made another successor of an earlier key. Its
 	/// writes then rank by numbers of its choice, so that one shown can hide the peer's later edits.
@@ -254,8 +254,6 @@ public enum ConversationError: Error, Hashable, Sendable {
 	/// There is no KeyPackage to start a session with: the peer has no usable identity key or
 	/// KeyPackage in the records, or this member's own is of another lineage.
 	case noUsableKeyPackage
-	/// The pool has no grant to give the peer. Add some, and try again.
-	case noGrants
 	/// No session may be used to send with this member's identity key. Start one.
 	case noSession
 	/// This member holds no grant from the peer, and `peerRelay`, which it needs then, is `nil`.

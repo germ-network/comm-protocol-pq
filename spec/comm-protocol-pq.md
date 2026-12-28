@@ -558,7 +558,7 @@ offline link their pin to the current descriptor.
 | Field | Type | Content |
 |---|---|---|
 | `keyPackage` | bytes | an MLSMessage with a SlimMLS KeyPackage ([SLIM] Sections 7 and 11) whose leaf credential is in the `prejoin` context |
-| `objects` | array of bytes | the large objects the KeyPackage references, each in the TLS encoding that its reference hashes ([SLIM] Section 4), with its length in front, in any order |
+| `objects` | array of bytes | the large objects the KeyPackage references, each in the TLS encoding that its reference hashes ([SLIM] Section 4): a key or a signature with its length in front, a credential as the `Credential` struct ([RFC9420] Section 5.3). They are in any order |
 | `relay` | string | hostname of the account's messaging relay (Section 10) |
 | `counter` | integer | the KeyPackage-record counter: increases with every KeyPackage-record write in this lineage, shared across suites; at most 2^53 − 1 |
 | `sigV1` | bytes | the identity-key signature below |
@@ -1282,7 +1282,7 @@ belongs to this protocol, not to a session scheme; the scheme only carries it
 ```cddl
 Introduction = {
   ; 1 is reserved for links (Section 6.1.4)
-  2 => { + uint => Supply },    ; grants: by member index, Grants for that member (Section 10.1)
+  ? 2 => { + uint => Supply },  ; grants: by member index, Grants for that member (Section 10.1)
   3 => bstr .size 32,           ; standingGrant: the founder's standing grant key (Section 10.4)
   ? 4 => bstr .cbor CohortEnvelope,  ; firstFrame: the founder's first frame in the session
   * int => any
@@ -1290,7 +1290,9 @@ Introduction = {
 ```
 
 - `grants` and `standingGrant` let each recipient reach the founder at once, before any
-  other message. A recipient ignores entries for indexes other than its own.
+  other message. A recipient ignores entries for indexes other than its own. A founder that
+  has no grants to give leaves `grants` out. A recipient that holds none then uses
+  `standingGrant` (Section 10.4).
 - `firstFrame` is the first frame the founder sends in the session, encoded as it would be
   in an MLS application message and numbered in the founder's stream like any other (Section
   9.2). A founder with nothing to say omits it.

@@ -6,8 +6,8 @@ extension Ack {
 
 	/// Creates the acknowledgement of everything `view` holds, or returns `nil` if it holds nothing.
 	///
-	/// In a view reopened in the middle of a stream, it marks the frames that only an earlier view
-	/// took: this member "confirms nothing it took only under the earlier descriptor".
+	/// In a view reopened in the middle of a stream, it confirms no frame that only an earlier view
+	/// took, and marks those within the window as missing (spec section 9.2).
 	init?(view: StreamView) {
 		guard let high = view.highest else { return nil }
 		var bitmap = Data()

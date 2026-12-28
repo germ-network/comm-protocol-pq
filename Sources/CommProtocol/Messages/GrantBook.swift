@@ -56,12 +56,12 @@ public struct GrantBook: Codable, Sendable {
 
 	/// Returns the grants to send now, by member index, and records them as given.
 	///
-	/// The result omits a member that is given nothing; if it is empty, the frame carries no
-	/// `grants`.
+	/// The result omits a member that is given nothing; if it is empty, the frame or Introduction
+	/// carries no `grants`.
 	///
 	/// A member whose supply is below half of `target`, or that has to be given some, is topped up
-	/// to it, as far as the pool goes. An Introduction can't go without grants, so for one,
-	/// `minimum` is 1.
+	/// to it, as far as the pool goes. For an Introduction, `minimum` is 1: grants given before may
+	/// have been in a Welcome that the member never accepted.
 	///
 	/// - Parameter minimum: How many grants every member is given, whatever its supply.
 	mutating func topUp(

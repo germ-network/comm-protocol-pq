@@ -1,6 +1,6 @@
 import Foundation
 
-/// A frame: what one MLS application message carries to a cohort.
+/// A frame: what one MLS application message, or the introduction of a session, carries to a cohort.
 ///
 /// Members are named by member index.
 struct CohortEnvelope: Hashable, Sendable {
