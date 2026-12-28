@@ -437,7 +437,7 @@ struct ConversationFirstContactTests {
 					by: bob.scheme(reading: alice), now: midnight) == nil)
 			let isIn = try bob.accept(from: alice)
 			#expect(isIn)
-			#expect(!bob.chat.needsSession)
+			#expect(!bob.needsSession)
 			#expect(bob.chat.texts.isEmpty)
 			#expect(bob.chat.doubtfulWrites.isEmpty)
 			#expect(bob.chat.received.view(of: 0)?.highest == highest)
@@ -475,7 +475,7 @@ struct ConversationFirstContactTests {
 			#expect(bob.chat.welcomes.isEmpty, name)
 			#expect(bob.chat.texts.isEmpty, name)
 			#expect(bob.chat.doubtfulWrites.isEmpty, name)
-			#expect(bob.chat.needsSession, name)
+			#expect(bob.needsSession, name)
 
 			// Its sender learns that it is missing from the answer to a later one.
 			try alice.start(with: bob, saying: "two")

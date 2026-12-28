@@ -68,6 +68,10 @@ public struct InspectedWelcome: Codable, Hashable, Sendable {
 
 /// This member's state of one MLS group of two.
 ///
+/// It has its own copy of the private keys of this member's KeyPackage for as long as it needs them,
+/// since they are deleted elsewhere: "a 1:1 session keeps its own copy of the leaf's keys until this
+/// member's first commit with an UpdatePath" (spec section 6.1.3).
+///
 /// It is a value, so that a message that turns out to be invalid or has to wait leaves no trace:
 /// apply it to a copy, and keep the copy only if the message is taken.
 public protocol SessionGroup: Codable, Sendable {
@@ -82,7 +86,22 @@ public protocol SessionGroup: Codable, Sendable {
 	/// it moves `ownLeaf`, check that with `Seat.checkCommit` too, and store the new seat with the
 	/// group. Store the group before the body is sent, since one message key must not protect two
 	/// frames.
-	mutating func protect(_ frame: Data) throws -> Data
+	///
+	/// If `makeCredential` isn't `nil`, this member has a new identity key to take up. This call then
+	/// makes a commit if it can, which has to move the leaf to a new key, with the credential that
+	/// `makeCredential` returns for that key. If it can't, because it isn't this member's turn or an
+	/// earlier commit isn't finished, it makes none, and the caller asks again with the next frame.
+	/// Whether any other commit moves the leaf is the scheme's choice, but this member's first has to.
+	///
+	/// `ownLeaf` moves in the call that makes the commit, however many bodies carry its parts. Later
+	/// calls change nothing about that commit, whatever they are passed.
+	///
+	/// - Parameter makeCredential: Returns the encoded `LeafCredential` for a leaf `signature_key`,
+	///   of the credential type that `ownLeaf` has. Call it once for a key, and keep the result.
+	mutating func protect(
+		_ frame: Data,
+		certifyingNewLeafKeyWith makeCredential: ((_ leafKey: Data) throws -> Data)?
+	) throws -> Data
 
 	/// Opens the body of a put that the other member made.
 	///

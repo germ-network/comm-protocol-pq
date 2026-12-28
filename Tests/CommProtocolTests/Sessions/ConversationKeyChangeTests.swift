@@ -56,7 +56,7 @@ struct ConversationKeyChangeTests {
 		#expect(alice.chat.pin == pin)
 		#expect(pin.descriptor == bob.member.identity.descriptor)
 		#expect(alice.chat.keyChangeNotice?.lostMessageCount == 1)
-		#expect(alice.chat.needsSession)
+		#expect(alice.needsSession)
 		#expect(throws: ConversationError.noSession) { try alice.say("Hello?") }
 		try alice.refresh(from: bob)
 		#expect(alice.chat.keyChangeNotice?.lostMessageCount == 1)
@@ -176,7 +176,7 @@ struct ConversationKeyChangeTests {
 		#expect(alice.chat.sessions[0].isOver)
 		// If shown, they rank below all that the new key's sessions bring.
 		#expect(alice.chat.doubtfulWrites.map(\.viewOrdinal) == [0, 0])
-		#expect(alice.chat.needsSession)
+		#expect(alice.needsSession)
 	}
 
 	@Test("What was still to be delivered to the old key is not")
@@ -314,7 +314,7 @@ struct ConversationKeyChangeTests {
 			#expect(!isDiscontinuous(try alice.refresh(from: bob, accepting: reading)))
 			#expect(alice.chat.pin?.descriptor == pin)
 			#expect(alice.chat.keyChangeNotice == nil)
-			#expect(!alice.chat.needsSession)
+			#expect(!alice.needsSession)
 		}
 		func expectAccepted(_ reading: KeyRecordReading?, _ alice: Side, _ bob: Side) throws
 		{
@@ -322,7 +322,7 @@ struct ConversationKeyChangeTests {
 			#expect(isDiscontinuous(try alice.refresh(from: bob, accepting: reading)))
 			#expect(alice.chat.pin?.descriptor == bob.member.identity.descriptor)
 			#expect(alice.chat.keyChangeNotice != nil)
-			#expect(alice.chat.needsSession)
+			#expect(alice.needsSession)
 			try alice.start(with: bob)
 		}
 
@@ -388,7 +388,7 @@ struct ConversationKeyChangeTests {
 			try bob.say("after")
 			try bob.deliver(to: &alice)
 			#expect(alice.chat.doubtfulWrites.isEmpty)
-			#expect(!alice.chat.needsSession)
+			#expect(!alice.needsSession)
 
 			var records = bob.records()
 			records.keys.append(
@@ -402,7 +402,7 @@ struct ConversationKeyChangeTests {
 		#expect(alice.chat.pin?.descriptor == bob.member.identity.descriptor)
 		#expect(alice.chat.texts == ["Hi"])
 		#expect(alice.chat.doubtfulWrites.map(\.text) == ["forked", "after"])
-		#expect(alice.chat.needsSession)
+		#expect(alice.needsSession)
 		#expect(alice.chat.keyChangeNotice == nil)
 		#expect(alice.chat.received.view(of: 1)?.highest == 1)
 
@@ -419,7 +419,7 @@ struct ConversationKeyChangeTests {
 		try fork(&alice, &bob)
 		#expect(alice.chat.doubtfulWrites.map(\.text) == ["forked", "after"])
 		#expect(alice.chat.sessions[0].unansweredGrant != nil)
-		#expect(alice.chat.needsSession)
+		#expect(alice.needsSession)
 	}
 
 	@Test(
@@ -440,7 +440,7 @@ struct ConversationKeyChangeTests {
 		}
 
 		try alice.startLineage(seed: 3, standingGrant: 203)
-		#expect(alice.chat.needsSession)
+		#expect(alice.needsSession)
 		#expect(throws: ConversationError.noSession) { try alice.say("two") }
 		#expect(alice.chat.grants.standingGrant == MailboxKey(number: 203))
 		#expect(alice.chat.grants.registeredStandingGrants.count == 2)
@@ -448,7 +448,7 @@ struct ConversationKeyChangeTests {
 		try bob.deliver(to: &alice)
 		#expect(alice.chat.texts == ["Hi", "Still here", "one", "something"])
 		#expect(alice.chat.doubtfulWrites.isEmpty)
-		#expect(alice.chat.needsSession)
+		#expect(alice.needsSession)
 
 		try alice.start(joinedBy: &bob)
 		#expect(bob.chat.keyChangeNotice != nil)
@@ -490,6 +490,6 @@ struct ConversationKeyChangeTests {
 		isIn = try alice.accept(from: bob)
 		#expect(!isIn)
 		#expect(alice.chat.welcomes.isEmpty)
-		#expect(alice.chat.needsSession)
+		#expect(alice.needsSession)
 	}
 }

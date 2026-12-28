@@ -156,7 +156,7 @@ struct ConversationPoolTests {
 		#expect(alice.chat.activeSessionID == founded)
 		#expect(alice.chat.deliveries == [welcome])
 		alice.chat.discardExpired(now: midnight + day + 1)
-		#expect(alice.chat.needsSession)
+		#expect(alice.needsSession)
 		#expect(alice.chat.deliveries.isEmpty)
 
 		// The relay had accepted it before the application could tell.

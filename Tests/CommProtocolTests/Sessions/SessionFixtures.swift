@@ -86,6 +86,11 @@ struct Side {
 
 	var member: Member { members.last! }
 
+	/// Whether this member has to start or accept a session to send with its current identity key.
+	var needsSession: Bool {
+		chat.needsSession(as: member.identity.descriptor)
+	}
+
 	/// The scheme of this member, which can read the KeyPackages of `other`.
 	func scheme(reading other: Side? = nil) -> InMemoryScheme {
 		InMemoryScheme(
@@ -135,13 +140,17 @@ struct Side {
 		return isAccepted
 	}
 
+	/// Says `text` in the active session.
+	///
+	/// - Parameter identity: The identity to take up, if its leaf doesn't present that yet.
 	@discardableResult
 	mutating func say(
 		_ text: String, in thread: ThreadID? = nil, replacing write: MessageRef? = nil,
-		at now: Date = midnight
+		as identity: Identity? = nil, at now: Date = midnight
 	) throws -> MessageRef {
 		let reference = try chat.send(
-			.text(text, replacing: write), in: thread, drawingOn: &pool, now: now)
+			.text(text, replacing: write), in: thread, takingUp: identity?.published(),
+			drawingOn: &pool, now: now)
 		try store()
 		return reference
 	}
@@ -216,7 +225,8 @@ struct Side {
 		return .message(body, to: .standingGrant(key))
 	}
 
-	/// Says `text` with a commit by which this member's leaf takes up `identity`.
+	/// Says `text` with a commit by which this member's leaf takes up `identity`, as another client
+	/// may, whether or not this library would.
 	///
 	/// - Parameter credential: The leaf's credential, or `nil` for a good one.
 	mutating func say(
