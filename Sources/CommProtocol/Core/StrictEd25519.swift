@@ -2,8 +2,8 @@ import Crypto
 import Foundation
 
 extension Curve25519.Signing.PublicKey {
-	/// Returns whether `signature` is valid for `message` by the rules of spec section 4.1,
-	/// under which "every verifier reaches the same answer".
+	/// Returns whether `signature` is valid for `message`,
+	/// also rejecting small-order keys and non-canonical encodings (spec section 4.1).
 	///
 	/// `isValidSignature` alone accepts some keys of small order and, with BoringSSL, some
 	/// non-canonical keys.

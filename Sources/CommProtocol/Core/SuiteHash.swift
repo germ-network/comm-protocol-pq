@@ -2,10 +2,7 @@ import Crypto
 import Foundation
 import SequenceHashing
 
-/// A domain-separation label for a SequenceHash (spec section 13.4).
-///
-/// `comm-protocol/suite0-sign/1` is missing because it is "a raw prefix to the Ed25519
-/// message, not a SequenceHash label".
+/// Domain-separation labels for a SequenceHash (spec section 13.4).
 enum Label: String, CaseIterable {
 	case identityDescriptor = "comm-protocol/identity-descriptor/1"
 	case succession = "comm-protocol/succession/1"
@@ -24,8 +21,7 @@ enum Label: String, CaseIterable {
 enum HashInput {
 	/// Bytes as they are: a reference to an object, a key, or an encoded object.
 	case bytes(Data)
-	/// A variable-length list, which enters as the hash of its elements under its own
-	/// label, by the hash function of the hash that contains it.
+	/// A variable-length list, hashed under this label
 	case list(Label, [HashInput])
 
 	/// The input for a value that is absent.
@@ -50,7 +46,8 @@ extension ProtocolSuite {
 		let items = inputs.map { input in
 			switch input {
 			case .bytes(let bytes): bytes
-			case .list(let label, let elements): hash(under: label, over: elements)
+			case .list(let listLabel, let elements):
+				hash(under: listLabel, over: elements)
 			}
 		}
 		let customization = Data(label.rawValue.utf8)

@@ -2,7 +2,7 @@
 ///
 /// The raw value is the suite's number on the wire.
 public enum ProtocolSuite: UInt16, Sendable {
-	/// The predecessor protocol's classical key, read as the root of a migrated lineage.
+	/// The predecessor protocol's classical identity key, read as the root of a migrated lineage.
 	case suite0 = 0
 	/// SHA-256 and ML-DSA-65.
 	case suite1 = 1
@@ -23,7 +23,7 @@ public enum ProtocolSuite: UInt16, Sendable {
 	}
 }
 
-/// An identity-key algorithm, by its code in the TLS SignatureScheme registry.
+/// An identity-key algorithm, represented by its code in the TLS SignatureScheme registry.
 public enum SignatureScheme: UInt16, Sendable {
 	/// Pure Ed25519, which only suite 0 uses.
 	case ed25519 = 0x0807

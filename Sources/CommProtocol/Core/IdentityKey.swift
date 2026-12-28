@@ -1,15 +1,16 @@
 import Crypto
 import Foundation
 
-/// The predecessor protocol signs some untagged messages with the same Ed25519 key, and
-/// "the prefix keeps this signature apart from them" (spec section 4.1).
+/// The predecessor protocol signs some untagged messages with the same Ed25519 key,
+/// this prefix separates them from our only use  - to succeed to the PQ key (spec section 4.1).
+/// This prefix is sufficient for the cutover from classical, the existing
+/// uses were surveyed and can't construct this prefix
 private let suite0SignPrefix = Data("comm-protocol/suite0-sign/1".utf8)
 
-/// "This keeps these signatures apart from other uses of the same key with the empty
-/// context" (spec section 4.1).
+/// Separation context for signatures made with the identity key (spec section 4.1).
 private let mldsaContext = Data("comm-protocol/1".utf8)
 
-/// The public half of an identity key, with the suite whose rules it signs by.
+/// The public half of an identity key, naming its suite and scheme
 public struct IdentityVerifyingKey: Hashable, Sendable {
 	/// The suite whose hash and labels this key's signatures use.
 	public let suite: ProtocolSuite
@@ -18,11 +19,9 @@ public struct IdentityVerifyingKey: Hashable, Sendable {
 	/// The public key in the encoding its algorithm defines.
 	public let rawRepresentation: Data
 
-	/// Creates a key from its encoding, or returns `nil` if `scheme` is not in the suite's
+	/// Creates a key from its encoding,
+	/// Returns `nil` if `scheme` is not in the suite's
 	/// set or `rawRepresentation` does not have the length `scheme` fixes.
-	///
-	/// These are the conditions a well-formed descriptor sets on its key. An Ed25519 key
-	/// that meets them can still be one that verifies nothing.
 	public init?(suite: ProtocolSuite, scheme: SignatureScheme, rawRepresentation: Data) {
 		guard suite.signatureSchemes.contains(scheme),
 			rawRepresentation.count == scheme.publicKeyByteCount
@@ -65,9 +64,8 @@ public struct IdentitySigningKey: Sendable {
 	/// Creates the key that `seed` determines, or returns `nil` if `scheme` is not in the
 	/// suite's set or `seed` is not 32 bytes.
 	///
-	/// - Parameter seed: For a new key, 32 bytes from a cryptographically secure random
-	///   source. For Ed25519 this is the RFC 8032 private key of the classical key in the
-	///   predecessor's declaration, and for ML-DSA the seed ξ of FIPS 204.
+	/// - Parameter seed: The RFC 8032 private key for Ed25519, or the seed ξ of FIPS 204 for
+	///   ML-DSA. For a new key, use 32 bytes from a cryptographically secure random source.
 	public init?(suite: ProtocolSuite, scheme: SignatureScheme, seed: some ContiguousBytes) {
 		let privateKey: PrivateKey
 		let publicKey: Data
