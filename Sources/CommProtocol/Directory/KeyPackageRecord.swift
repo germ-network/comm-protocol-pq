@@ -14,8 +14,9 @@ public struct SlimKeyPackageRef: Hashable, Sendable {
 /// The record that publishes a KeyPackage and the relay to deliver to, with the fields it
 /// carries.
 ///
-/// Nothing about them is checked, not even the signature.
-public struct KeyPackageRecord: Hashable, Sendable {
+/// Nothing about them is checked, not even the signature. It is `Codable` for storage, not in the
+/// encoding of its lexicon.
+public struct KeyPackageRecord: Codable, Hashable, Sendable {
 	/// The SlimMLS KeyPackage.
 	public let keyPackage: Data
 	/// The large objects that the KeyPackage references.
@@ -85,6 +86,15 @@ extension KeyPackageRecord {
 			signature, under: .keyPackageRecord, over: inputs)
 	}
 
+	/// Returns whether `relay` is a hostname and the record is signed by `descriptor`, for the
+	/// repository of the DID that `descriptor` claims.
+	///
+	/// The parameters are those of `isSigned(by:reference:in:)`.
+	func isValid(under descriptor: IdentityDescriptor, reference: SlimKeyPackageRef) -> Bool {
+		relay.isHostname
+			&& isSigned(by: descriptor, reference: reference, in: descriptor.claim.did)
+	}
+
 	/// What the identity key signs under `Label.keyPackageRecord`.
 	///
 	/// - Parameter versions: Every format version the record has a signature for.
@@ -98,5 +108,34 @@ extension KeyPackageRecord {
 			.bytes(reference.bytes), .utf8(relay), .uint64(counter),
 			.bytes(repository.utf8), .utf8(path.collection), .utf8(path.recordKey),
 		]
+	}
+}
+
+extension String {
+	/// Whether this is a hostname in ASCII, by the syntax of RFC 952 as RFC 1123 section 2.1
+	/// changes it, with the length limits of the DNS.
+	///
+	/// The last label is not all digits: a hostname "can never have the dotted-decimal form
+	/// #.#.#.#, since at least the highest-level component label will be alphabetic".
+	fileprivate var isHostname: Bool {
+		let digits = UInt8(ascii: "0")...UInt8(ascii: "9")
+		let hyphen = UInt8(ascii: "-")
+		func isAllowed(_ byte: UInt8) -> Bool {
+			switch byte {
+			case UInt8(ascii: "a")...UInt8(ascii: "z"),
+				UInt8(ascii: "A")...UInt8(ascii: "Z"), digits, hyphen:
+				true
+			default: false
+			}
+		}
+		let labels = utf8.split(
+			separator: UInt8(ascii: "."), omittingEmptySubsequences: false)
+		guard utf8.count <= 253, labels.last?.allSatisfy(digits.contains) == false else {
+			return false
+		}
+		return labels.allSatisfy {
+			(1...63).contains($0.count) && $0.allSatisfy(isAllowed)
+				&& $0.first != hyphen && $0.last != hyphen
+		}
 	}
 }

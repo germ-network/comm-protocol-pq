@@ -2,7 +2,7 @@
 ///
 /// `KeyRecordReading` compares each key record with it and gives the pin to store next. Without
 /// the stored pin, the reader can't tell a replayed or replaced key from the current one.
-struct Pin: Codable, Hashable, Sendable {
+public struct Pin: Codable, Hashable, Sendable {
 	/// A record that was accepted, by what tells it from an older or a conflicting one.
 	struct AcceptedRecord: Codable, Hashable, Sendable {
 		let counter: UInt64
@@ -38,7 +38,7 @@ struct Pin: Codable, Hashable, Sendable {
 	///
 	/// If so, the reader "MUST NOT accept the predecessor protocol, or a classical key on its
 	/// own", and ignores the declaration's contact policy (spec section 7.4).
-	var hasSeenPostQuantumKey: Bool
+	public internal(set) var hasSeenPostQuantumKey: Bool
 }
 
 extension Pin {
@@ -46,7 +46,7 @@ extension Pin {
 	/// `nil` if `descriptor` is not of suite 0, or `pin` has seen a post-quantum key.
 	///
 	/// - Parameter pin: The stored pin of the DID, if there is one. The new pin keeps nothing of it.
-	init?(classical descriptor: IdentityDescriptor, replacing pin: Pin?) {
+	public init?(classical descriptor: IdentityDescriptor, replacing pin: Pin?) {
 		guard descriptor.key.suite == .suite0, pin?.hasSeenPostQuantumKey != true else {
 			return nil
 		}
