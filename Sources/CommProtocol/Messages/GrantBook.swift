@@ -6,10 +6,8 @@ import Foundation
 /// Members are named by member index. A call that names an index outside the cohort, or this
 /// member's own where another's is expected, does nothing.
 ///
-/// The book belongs to this member's own lineage in the cohort. If this member starts a new
-/// lineage, it starts a new book with a new standing grant. It keeps the old one's
-/// `registeredStandingGrants` registered for an absence horizon, since the others may hold
-/// nothing newer; what the old book held may still be used.
+/// If this member starts a new lineage, it replaces its standing grant, so that every frame of its
+/// new stream carries the new one until the others confirm it.
 public struct GrantBook: Codable, Sendable {
 	private struct Member: Codable {
 		/// Given to this member and not known to be spent.
@@ -39,11 +37,13 @@ public struct GrantBook: Codable, Sendable {
 	/// changed. Every later one carries it too, until every member holds it and this is `nil`.
 	private var firstCarryingSeq: UInt64?
 	private var replaced: [ReplacedStandingGrant] = []
+	/// Every grant given, spent ones too, while the relay may still hold a delivery to it.
+	private var given: [Grant] = []
 
 	/// Creates the book of the member at `ownIndex` in a cohort of `memberCount`.
 	///
 	/// - Parameter standingGrant: one taken from the pool.
-	public init(ownIndex: UInt64, memberCount: UInt64, standingGrant: MailboxKey) {
+	init(ownIndex: UInt64, memberCount: UInt64, standingGrant: MailboxKey) {
 		self.ownIndex = ownIndex
 		self.standingGrant = standingGrant
 		members = [:]
@@ -59,20 +59,24 @@ public struct GrantBook: Codable, Sendable {
 	/// The result omits a member that is given nothing; if it is empty, the frame carries no
 	/// `grants`.
 	///
-	/// A member whose supply is below half of `target` is topped up to it, as far as the pool
-	/// goes. For an Introduction, where nobody has any yet, that is every member.
-	public mutating func topUp(
-		from pool: inout GrantPool, now: Date, target: Int = 8
+	/// A member whose supply is below half of `target`, or that has to be given some, is topped up
+	/// to it, as far as the pool goes. An Introduction can't go without grants, so for one,
+	/// `minimum` is 1.
+	///
+	/// - Parameter minimum: How many grants every member is given, whatever its supply.
+	mutating func topUp(
+		from pool: inout GrantPool, now: Date, target: Int = 8, minimum: Int = 0
 	) -> [UInt64: Supply] {
 		var supplies: [UInt64: Supply] = [:]
 		for (index, member) in members.sorted(by: { $0.key < $1.key }) {
 			let supply = member.issued.filter { $0.countsTowardSupply(at: now) }
-			guard supply.count * 2 < target else { continue }
+			guard supply.count * 2 < target || minimum > 0 else { continue }
 			// The holder discards its grants for any other host once it is given one for this.
 			let kept = supply.filter { $0.host == pool.relay }
-			let drawn = pool.draw(target - kept.count, now: now)
+			let drawn = pool.draw(max(target - kept.count, minimum), now: now)
 			guard !drawn.isEmpty else { continue }
 			members[index]?.issued = kept + drawn
+			given += drawn
 			supplies[index] = Supply(drawn)
 		}
 		return supplies
@@ -83,7 +87,10 @@ public struct GrantBook: Codable, Sendable {
 	/// A grant is then spent, whichever member it was given to, and a standing grant means that
 	/// the sender has no grant left. A Welcome is not recorded: it uses a standing grant
 	/// whatever supply its sender has.
-	public mutating func recordDelivery(to key: MailboxKey, from sender: UInt64) {
+	///
+	/// Call it only once a session that isn't over has opened the message. Until then nothing tells
+	/// that it is from `sender`: whoever learnt of a mailbox can put a body there.
+	mutating func recordDelivery(to key: MailboxKey, from sender: UInt64) {
 		guard members[sender] != nil else { return }
 		if key == standingGrant || replaced.contains(where: { $0.key == key }) {
 			members[sender]?.issued = []
@@ -94,12 +101,29 @@ public struct GrantBook: Codable, Sendable {
 		}
 	}
 
+	/// The keys of the mailboxes where a delivery belongs to this cohort: the registered standing
+	/// grants, and the grants given to a member that a delivery may still be waiting at.
+	///
+	/// Fetch from the mailbox of a replaced standing grant once more before forgetting it.
+	///
+	/// - Complexity: O(*n*) in the number of these keys.
+	public var ownMailboxKeys: Set<MailboxKey> {
+		Set(registeredStandingGrants + given.map(\.key))
+	}
+
+	/// Forgets the grants given that expired an absence horizon ago, after which the relay holds
+	/// no delivery to them.
+	mutating func forgetExpiredGrants(now: Date) {
+		let start = (now - Retention.absenceHorizon).timeIntervalSince1970
+		given.removeAll { TimeInterval($0.expiry) <= start }
+	}
+
 	// MARK: Giving the standing grant
 
 	/// Returns what the frame numbered `seq` carries as `standingGrant`.
 	///
 	/// Every frame this member sends has to ask, and carry the answer.
-	public mutating func includeStandingGrant(inFrame seq: UInt64) -> MailboxKey? {
+	mutating func includeStandingGrant(inFrame seq: UInt64) -> MailboxKey? {
 		let everyMemberJoined = members.values.allSatisfy(\.hasJoined)
 		guard !everyMemberConfirmed, !(standingGrantIsFirst && everyMemberJoined) else {
 			firstCarryingSeq = nil
@@ -110,7 +134,7 @@ public struct GrantBook: Codable, Sendable {
 	}
 
 	/// Records that `member` joined a session whose Introduction carried `key`.
-	public mutating func recordJoin(by member: UInt64, introducedWith key: MailboxKey) {
+	mutating func recordJoin(by member: UInt64, introducedWith key: MailboxKey) {
 		guard key == standingGrant else { return }
 		members[member]?.hasJoined = true
 	}
@@ -120,7 +144,7 @@ public struct GrantBook: Codable, Sendable {
 	/// Confirmed is as the acknowledgement procedure defines it, not merely at or below an
 	/// acknowledgement's `high`: a mark from a lineage of `member` other than the one the
 	/// frame was sent to confirms nothing.
-	public mutating func recordConfirmation(
+	mutating func recordConfirmation(
 		ofFrame seq: UInt64, by member: UInt64
 	) {
 		guard let firstCarryingSeq, seq >= firstCarryingSeq else { return }
@@ -170,7 +194,7 @@ public struct GrantBook: Codable, Sendable {
 	///
 	/// It displaces the grants held from `member` for any host it does not name. Pass in each
 	/// frame's or Introduction's `grants` once, or a grant already used is held again.
-	public mutating func receive(grants: [UInt64: Supply], from member: UInt64) {
+	mutating func receive(grants: [UInt64: Supply], from member: UInt64) {
 		guard var held = members[member]?.held,
 			let received = grants[ownIndex]?.grants, !received.isEmpty
 		else { return }
@@ -188,7 +212,7 @@ public struct GrantBook: Codable, Sendable {
 	/// The issuer unregisters an old one once its replacement is acknowledged, so a late frame
 	/// must not bring it back. For the same reason, never pass one from a stream that
 	/// `restartStream(of:)` closed.
-	public mutating func receive(
+	mutating func receive(
 		standingGrant key: MailboxKey, from member: UInt64, inFrame seq: UInt64
 	) {
 		guard let holding = members[member], seq >= holding.heldStandingGrantSeq else {
@@ -203,7 +227,7 @@ public struct GrantBook: Codable, Sendable {
 	///
 	/// If the Introduction is the first news of a new lineage, call `restartStream(of:)`
 	/// first, or its standing grant is ignored for the old lineage's.
-	public mutating func receive(
+	mutating func receive(
 		introducedStandingGrant key: MailboxKey, from member: UInt64
 	) {
 		receive(standingGrant: key, from: member, inFrame: 0)
@@ -213,7 +237,7 @@ public struct GrantBook: Codable, Sendable {
 	///
 	/// The soonest-expiring grant comes first, then the standing grant. Returns `nil` if there
 	/// is neither.
-	public mutating func takeAddress(for member: UInt64, now: Date) -> DeliveryAddress? {
+	mutating func takeAddress(for member: UInt64, now: Date) -> DeliveryAddress? {
 		guard var held = members[member]?.held else { return nil }
 		held.removeAll { !$0.isUsable(at: now) }
 		let soonest = held.indices.min { held[$0].expiry < held[$1].expiry }
@@ -224,7 +248,7 @@ public struct GrantBook: Codable, Sendable {
 	}
 
 	/// Returns the standing grant held from `member`, through which a Welcome can be delivered.
-	public func heldStandingGrant(from member: UInt64) -> MailboxKey? {
+	func heldStandingGrant(from member: UInt64) -> MailboxKey? {
 		members[member]?.heldStandingGrant
 	}
 
@@ -236,7 +260,7 @@ public struct GrantBook: Codable, Sendable {
 	/// A member that lost its state holds nothing it was given, so it is given a supply and the
 	/// standing grant again. What is held from it stays until its new stream or Introduction
 	/// replaces it. Pass in nothing further from the old stream.
-	public mutating func restartStream(of member: UInt64) {
+	mutating func restartStream(of member: UInt64) {
 		guard members[member] != nil else { return }
 		members[member]?.issued = []
 		members[member]?.heldStandingGrantSeq = 0
@@ -247,7 +271,7 @@ public struct GrantBook: Codable, Sendable {
 }
 
 /// How to reach a member's mailbox.
-public enum DeliveryAddress: Hashable, Sendable {
+public enum DeliveryAddress: Codable, Hashable, Sendable {
 	/// At the relay the grant names.
 	case grant(Grant)
 	/// At the relay the member's current KeyPackage record names.

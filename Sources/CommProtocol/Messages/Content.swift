@@ -4,23 +4,23 @@ import Foundation
 ///
 /// `CohortEnvelope.content` carries it encoded. Read that with `Write`, which also derives the
 /// reference that later writes name it by.
-struct Content: Hashable, Sendable {
+public struct Content: Hashable, Sendable {
 	/// Random bytes that keep the references of identical messages apart.
-	let salt: Data
+	public let salt: Data
 	/// When the sender says it sent this, in milliseconds since 1970. It orders nothing.
-	let sentAt: UInt64
+	public let sentAt: UInt64
 	/// The message or reaction itself.
-	let body: Body
+	public let body: Body
 	/// The message this answers, or the one a reaction is to.
-	let inReplyTo: MessageRef?
+	public let inReplyTo: MessageRef?
 	/// For a further write to a message, its oldest instance: `Message.oldest`.
-	let replaces: MessageRef?
+	public let replaces: MessageRef?
 	/// Plain text to show where `body` can't be rendered.
-	let fallback: String?
+	public let fallback: String?
 
 	/// Creates a content to send, or returns `nil` unless `salt` is 16 bytes. Choose it at random
 	/// for every write.
-	init?(
+	public init?(
 		salt: Data, sentAt: UInt64, body: Body, inReplyTo: MessageRef? = nil,
 		replaces: MessageRef? = nil, fallback: String? = nil
 	) {
@@ -46,7 +46,7 @@ extension Content: Codable {
 		case fallback = 6
 	}
 
-	init(from decoder: any Decoder) throws {
+	public init(from decoder: any Decoder) throws {
 		let container = try decoder.integerKeyedContainer(keyedBy: CodingKeys.self)
 		guard
 			let content = Self(
@@ -67,7 +67,7 @@ extension Content: Codable {
 		self = content
 	}
 
-	func encode(to encoder: any Encoder) throws {
+	public func encode(to encoder: any Encoder) throws {
 		var container = encoder.container(keyedBy: CodingKeys.self)
 		try container.encode(salt, forKey: .salt)
 		try container.encode(sentAt, forKey: .sentAt)
@@ -79,8 +79,9 @@ extension Content: Codable {
 }
 
 /// What a write shows, and whether as a message or as a reaction.
-struct Body: Hashable, Sendable {
-	enum Disposition: UInt64, Sendable {
+public struct Body: Hashable, Sendable {
+	/// What a write is for.
+	public enum Disposition: UInt64, Sendable {
 		/// A message.
 		case render = 1
 		/// A reaction to the message `Content.inReplyTo` names.
@@ -88,7 +89,8 @@ struct Body: Hashable, Sendable {
 	}
 
 	/// The media, by content type (spec section 13.3).
-	enum Media: Hashable, Sendable {
+	public enum Media: Hashable, Sendable {
+		/// Text without markup.
 		case plainText(String)
 		/// GitHub-flavored Markdown with MIMI's mentions.
 		case markdown(String)
@@ -99,11 +101,13 @@ struct Body: Hashable, Sendable {
 		case unrenderable(type: UInt64)
 	}
 
-	let media: Media
-	let disposition: Disposition
+	/// What to show.
+	public let media: Media
+	/// Whether it is a message or a reaction.
+	public let disposition: Disposition
 
 	/// Creates a body that shows `media` as a message, unless another disposition is given.
-	init(_ media: Media, disposition: Disposition = .render) {
+	public init(_ media: Media, disposition: Disposition = .render) {
 		self.media = media
 		self.disposition = disposition
 	}
@@ -118,7 +122,7 @@ extension Body: Codable {
 		case params = 5
 	}
 
-	init(from decoder: any Decoder) throws {
+	public init(from decoder: any Decoder) throws {
 		let container = try decoder.integerKeyedContainer(keyedBy: CodingKeys.self)
 		// Every key is read whatever the type, so that receivers that know different types
 		// ignore the same writes.
@@ -151,7 +155,7 @@ extension Body: Codable {
 		self.disposition = Disposition(rawValue: disposition) ?? .render
 	}
 
-	func encode(to encoder: any Encoder) throws {
+	public func encode(to encoder: any Encoder) throws {
 		var container = encoder.container(keyedBy: CodingKeys.self)
 		try container.encode(disposition.rawValue, forKey: .disposition)
 		switch media {

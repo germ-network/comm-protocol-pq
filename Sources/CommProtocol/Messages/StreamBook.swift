@@ -83,8 +83,6 @@ struct StreamView: Codable, Sendable {
 struct StreamBook: Codable, Sendable {
 	/// What taking a frame into a view tells about it.
 	struct Receipt: Hashable {
-		/// The place of the view that took it among the member's successive views.
-		let viewOrdinal: UInt64
 		/// Whether its number is higher than any the view held.
 		let isHighest: Bool
 	}
@@ -130,7 +128,7 @@ struct StreamBook: Codable, Sendable {
 		let isHighest = view.highest.map { seq > $0 } ?? true
 		view.insert(seq)
 		views[sender.member] = successive + [view]
-		return Receipt(viewOrdinal: view.ordinal, isHighest: isHighest)
+		return Receipt(isHighest: isHighest)
 	}
 
 	/// Records that this member accepted a discontinuous change of `member`'s identity key: closes

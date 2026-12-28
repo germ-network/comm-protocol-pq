@@ -6,7 +6,8 @@ import Foundation
 /// above all who a leaf speaks for, is the caller's to check, on what the scheme returns.
 ///
 /// Nothing here changes stored state: a caller that refuses a result drops it.
-protocol SessionScheme: KeyPackageValidating {
+public protocol SessionScheme<Group>: KeyPackageValidating {
+	/// This member's state of one of the scheme's groups.
 	associatedtype Group: SessionGroup
 
 	/// Makes a group with the leaves of two published KeyPackages, and the Welcome to it.
@@ -40,22 +41,33 @@ protocol SessionScheme: KeyPackageValidating {
 ///
 /// Store it while it is held. "A Welcome kept for inspection keeps what it needs to be joined"
 /// (spec section 6.1.3), after the KeyPackage's private keys are deleted too.
-struct InspectedWelcome: Codable, Hashable, Sendable {
+public struct InspectedWelcome: Codable, Hashable, Sendable {
 	/// The `group_id`, which the scheme recomputed. It commits to both KeyPackages.
-	let groupID: Data
+	package let groupID: Data
 	/// The initiator's KeyPackage, which the Welcome only names.
-	let initiatorKeyPackage: SlimKeyPackageRef
+	package let initiatorKeyPackage: SlimKeyPackageRef
 	/// The encoded `Introduction`.
-	let introduction: Data
+	package let introduction: Data
 	/// What the scheme needs to join, in its own encoding. It holds private keys.
-	let joinState: Data
+	package let joinState: Data
+
+	/// Creates a Welcome from what a scheme found in it.
+	package init(
+		groupID: Data, initiatorKeyPackage: SlimKeyPackageRef, introduction: Data,
+		joinState: Data
+	) {
+		self.groupID = groupID
+		self.initiatorKeyPackage = initiatorKeyPackage
+		self.introduction = introduction
+		self.joinState = joinState
+	}
 }
 
 /// This member's state of one MLS group of two.
 ///
 /// It is a value, so that a message that turns out to be invalid or has to wait leaves no trace:
 /// apply it to a copy, and keep the copy only if the message is taken.
-protocol SessionGroup: Codable, Sendable {
+public protocol SessionGroup: Codable, Sendable {
 	/// This member's leaf.
 	var ownLeaf: SeatView { get }
 	/// The other member's leaf.
@@ -72,15 +84,24 @@ protocol SessionGroup: Codable, Sendable {
 	/// Opens the body of a put that the other member made.
 	///
 	/// Throws if it isn't of this group, was opened before, or can't be opened yet.
+	///
+	/// It opens what the other member sent before it took this member's latest commit: messages
+	/// cross commits, and a member that holds a commit goes on sending without it.
 	mutating func unprotect(_ body: Data) throws -> UnprotectedBody
 }
 
 /// What the body of a put does to a group, and carries.
-struct UnprotectedBody: Hashable, Sendable {
+public struct UnprotectedBody: Hashable, Sendable {
 	/// The encoded envelope, or `nil` if the put carries only parts of a commit.
 	let frame: Data?
 	/// The sender's leaf as a commit leaves it, or `nil` if the put completes none.
 	///
 	/// Check it with `Seat.checkCommit` before keeping the group or reading `frame`.
 	let committedLeaf: SeatView?
+
+	/// Creates the result of opening a put.
+	package init(frame: Data?, committedLeaf: SeatView?) {
+		self.frame = frame
+		self.committedLeaf = committedLeaf
+	}
 }

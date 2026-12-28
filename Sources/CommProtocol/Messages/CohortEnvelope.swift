@@ -112,12 +112,12 @@ extension Ack: Codable {
 }
 
 /// Names a conversation among a cohort other than its default thread.
-struct ThreadID: Hashable, Sendable {
+public struct ThreadID: Hashable, Sendable {
 	/// The id itself: 16 random bytes, chosen by the member that starts the thread.
-	let bytes: Data
+	public let bytes: Data
 
 	/// Creates an id from `bytes`, or returns `nil` unless there are 16 of them.
-	init?(_ bytes: Data) {
+	public init?(_ bytes: Data) {
 		guard bytes.count == 16 else { return nil }
 		self.bytes = Data(bytes)
 	}
@@ -125,7 +125,7 @@ struct ThreadID: Hashable, Sendable {
 
 /// Encodes as a byte string.
 extension ThreadID: Codable {
-	init(from decoder: any Decoder) throws {
+	public init(from decoder: any Decoder) throws {
 		guard let id = Self(try decoder.byteString()) else {
 			throw DecodingError.dataCorrupted(
 				.init(
@@ -135,7 +135,7 @@ extension ThreadID: Codable {
 		self = id
 	}
 
-	func encode(to encoder: any Encoder) throws {
+	public func encode(to encoder: any Encoder) throws {
 		var container = encoder.singleValueContainer()
 		try container.encode(bytes)
 	}

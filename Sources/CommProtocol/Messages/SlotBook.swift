@@ -1,17 +1,17 @@
 import Foundation
 
 /// A message: every write to it that this member holds, joined by what they replace.
-struct Message: Codable, Hashable, Sendable {
+public struct Message: Codable, Hashable, Sendable {
 	/// The oldest instance known: the last reference that its author's writes lead to, whether or
 	/// not the write it names is held. The author's next write to the message names it in
 	/// `replaces`.
-	let oldest: MessageRef
+	public let oldest: MessageRef
 	/// The latest write, which is the message's current state.
-	let latest: Write
+	public let latest: Write
 	/// Whether two of the writes held differ in more than the salt, the time and what they replace.
-	let isEdited: Bool
+	public let isEdited: Bool
 	/// The references of the writes held.
-	let instances: Set<MessageRef>
+	public let instances: Set<MessageRef>
 }
 
 extension Message {
@@ -45,7 +45,7 @@ extension Content {
 /// The messages and reactions of one cohort, across all its threads.
 ///
 /// What it holds depends only on which writes were applied, not on their order.
-struct SlotBook: Codable, Hashable, Sendable {
+public struct SlotBook: Codable, Hashable, Sendable {
 	/// What is needed of a held write to follow its `replaces`.
 	private struct Link: Codable, Hashable {
 		let author: DID
@@ -105,12 +105,19 @@ struct SlotBook: Codable, Hashable, Sendable {
 		return oldest
 	}
 
+	/// Every message, in no particular order.
+	///
+	/// - Complexity: O(*n*) in the number of messages.
+	public var all: [Message] {
+		messages.values.flatMap(\.values)
+	}
+
 	/// Returns the message that `reference` names, or `nil` if the write itself isn't held.
 	///
 	/// Another write's `replaces` is no proof of who wrote the one it names, so it names nothing
 	/// for replies and reactions. A reply to an unknown message is still a message, and a reaction
 	/// to one is kept until the message comes.
-	func message(named reference: MessageRef) -> Message? {
+	public func message(named reference: MessageRef) -> Message? {
 		guard let author = links[reference]?.author else { return nil }
 		return messages[author]?[oldestInstance(of: reference, by: author)]
 	}
@@ -119,7 +126,7 @@ struct SlotBook: Codable, Hashable, Sendable {
 	/// writes held they reacted to.
 	///
 	/// "A DID has one reaction per message". One that was removed is left out.
-	func reactions(toMessageNamed reference: MessageRef) -> [DID: Write] {
+	public func reactions(toMessageNamed reference: MessageRef) -> [DID: Write] {
 		let instances = message(named: reference)?.instances ?? []
 		return instances.reduce(into: [:]) { latest, instance in
 			latest.merge(reactions[instance] ?? [:], uniquingKeysWith: max)

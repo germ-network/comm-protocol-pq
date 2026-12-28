@@ -104,12 +104,15 @@ extension InMemoryScheme.Leaf {
 	}
 }
 
-/// A group whose messages anyone can read, and which takes each once.
+/// A group whose messages anyone can read, and which takes each once, but none that was sent after
+/// a commit it has not taken.
 struct InMemoryGroup: SessionGroup {
 	private struct Body: Codable {
 		let groupID: Data
 		let isFromInitiator: Bool
 		let number: Int
+		/// How many commits its sender made before it.
+		let epoch: Int
 		let frame: Data?
 		let committedLeaf: InMemoryScheme.Leaf?
 	}
@@ -121,6 +124,9 @@ struct InMemoryGroup: SessionGroup {
 	private var peer: InMemoryScheme.Leaf
 	private var sentCount = 0
 	private var opened: Set<Int> = []
+	private var ownEpoch = 0
+	private var peerEpoch = 0
+	private var nextLeaf: InMemoryScheme.Leaf?
 
 	fileprivate init(
 		groupID: Data, requiredCredentialTypes: Set<UInt16>, isInitiator: Bool,
@@ -137,7 +143,15 @@ struct InMemoryGroup: SessionGroup {
 	var peerLeaf: SeatView { view(of: peer) }
 
 	mutating func protect(_ frame: Data) throws -> Data {
-		try protect(frame, committing: nil)
+		defer { nextLeaf = nil }
+		own = nextLeaf ?? own
+		return try protect(frame, committing: nextLeaf)
+	}
+
+	/// Has the next call of `protect(_:)` also make a commit that moves this member's leaf to `key`.
+	mutating func prepareCommit(movingTo key: Data, with credential: Data) {
+		nextLeaf = InMemoryScheme.Leaf(
+			credentialType: own.credentialType, credential: credential, key: key)
 	}
 
 	/// Protects `frame`, if there is one, with a commit that moves this member's leaf to `key`.
@@ -149,12 +163,36 @@ struct InMemoryGroup: SessionGroup {
 		return try protect(frame, committing: own)
 	}
 
+	/// Returns `body`, the last that this member protected, with a commit added that moves this
+	/// member's leaf to `key`.
+	mutating func addCommit(to body: Data, movingTo key: Data, with credential: Data) throws
+		-> Data
+	{
+		let body = try JSONDecoder().decode(Body.self, from: body)
+		own = InMemoryScheme.Leaf(
+			credentialType: own.credentialType, credential: credential, key: key)
+		ownEpoch += 1
+		return try JSONEncoder().encode(
+			Body(
+				groupID: body.groupID, isFromInitiator: body.isFromInitiator,
+				number: body.number, epoch: body.epoch, frame: body.frame,
+				committedLeaf: own))
+	}
+
+	/// Returns the frame that `body` carries, which anyone can read.
+	static func frame(in body: Data) throws -> Data? {
+		try JSONDecoder().decode(Body.self, from: body).frame
+	}
+
 	mutating func unprotect(_ body: Data) throws -> UnprotectedBody {
 		let body = try JSONDecoder().decode(Body.self, from: body)
 		guard body.groupID == groupID, body.isFromInitiator != isInitiator,
-			opened.insert(body.number).inserted
+			body.epoch <= peerEpoch, opened.insert(body.number).inserted
 		else { throw InMemoryScheme.Failure() }
-		peer = body.committedLeaf ?? peer
+		if let leaf = body.committedLeaf {
+			peer = leaf
+			peerEpoch += 1
+		}
 		return UnprotectedBody(
 			frame: body.frame, committedLeaf: body.committedLeaf.map(view))
 	}
@@ -163,10 +201,11 @@ struct InMemoryGroup: SessionGroup {
 		_ frame: Data?, committing leaf: InMemoryScheme.Leaf?
 	) throws -> Data {
 		sentCount += 1
+		defer { ownEpoch += leaf == nil ? 0 : 1 }
 		return try JSONEncoder().encode(
 			Body(
 				groupID: groupID, isFromInitiator: isInitiator, number: sentCount,
-				frame: frame, committedLeaf: leaf))
+				epoch: ownEpoch, frame: frame, committedLeaf: leaf))
 	}
 
 	private func view(of leaf: InMemoryScheme.Leaf) -> SeatView {

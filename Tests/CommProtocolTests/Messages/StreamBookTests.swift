@@ -54,10 +54,10 @@ struct StreamBookTests {
 		var book = book(taking: [1, 2])
 		#expect(
 			book.receive(1, from: sender())
-				== StreamBook.Receipt(viewOrdinal: 0, isHighest: false))
+				== StreamBook.Receipt(isHighest: false))
 		#expect(
 			book.receive(2, from: sender())
-				== StreamBook.Receipt(viewOrdinal: 0, isHighest: false))
+				== StreamBook.Receipt(isHighest: false))
 		#expect(book.view(of: 1)?.highest == 2)
 		#expect(book.view(of: 1)?.holeCount == 0)
 	}
@@ -105,8 +105,9 @@ struct StreamBookTests {
 	func continuesAcrossSuccessions() {
 		var book = StreamBook()
 		for (number, depth): (UInt64, UInt64) in [(1, 0), (2, 3), (3, 1)] {
-			#expect(book.receive(number, from: sender(depth: depth))?.viewOrdinal == 0)
+			#expect(book.receive(number, from: sender(depth: depth)) != nil)
 		}
+		#expect(book.view(of: 1)?.ordinal == 0)
 		#expect(book.view(of: 1)?.highest == 3)
 		#expect(book.view(of: 1)?.holeCount == 0)
 	}
@@ -231,17 +232,18 @@ struct StreamBookTests {
 		var book = book(taking: [1])
 		#expect(book.view(of: 1)?.ordinal == 0)
 		_ = book.restartStream(of: 1, from: lineage, to: lineage, atDepth: 1)
-		#expect(book.receive(1, from: sender(depth: 1))?.viewOrdinal == 1)
+		#expect(book.receive(1, from: sender(depth: 1)) != nil)
+		#expect(book.view(of: 1)?.ordinal == 1)
 		_ = book.restartStream(of: 1, from: lineage, to: lineage, atDepth: 2)
 		_ = book.restartStream(of: 1, from: lineage, to: otherLineage, atDepth: 0)
-		#expect(book.receive(1, from: sender(in: otherLineage))?.viewOrdinal == 3)
+		#expect(book.receive(1, from: sender(in: otherLineage)) != nil)
 		#expect(book.view(of: 1)?.ordinal == 3)
 	}
 
 	@Test("A frame ranks in the same view whether it came before or after its view was closed")
 	func ranksLateFramesInTheirView() {
 		var early = book(taking: [11])
-		#expect(early.receive(12, from: sender(depth: 3))?.viewOrdinal == 0)
+		#expect(early.receive(12, from: sender(depth: 3)) != nil)
 		#expect(early.viewOrdinal(for: sender(depth: 3)) == 0)
 
 		for (newLineage, depth): (LineageID, UInt64) in [(lineage, 4), (otherLineage, 0)] {
@@ -252,7 +254,8 @@ struct StreamBookTests {
 
 			let current = sender(in: newLineage, depth: depth)
 			#expect(late.viewOrdinal(for: current) == 1)
-			#expect(late.receive(12, from: current)?.viewOrdinal == 1)
+			#expect(late.receive(12, from: current) != nil)
+			#expect(late.viewOrdinal(for: current) == 1)
 			#expect(late.viewOrdinal(for: sender(depth: 3)) == 0)
 		}
 	}
@@ -268,8 +271,8 @@ struct StreamBookTests {
 		for (depth, ordinal) in ranks {
 			#expect(book.viewOrdinal(for: sender(depth: depth)) == ordinal)
 			#expect(
-				book.receive(2, from: sender(depth: depth))?.viewOrdinal
-					== (ordinal == 2 ? 2 : nil))
+				(book.receive(2, from: sender(depth: depth)) != nil)
+					== (ordinal == 2))
 		}
 
 		_ = book.restartStream(of: 1, from: lineage, to: otherLineage, atDepth: 0)
@@ -286,9 +289,9 @@ struct StreamBookTests {
 			_ = book.restartStream(of: 1, from: lineage, to: newLineage, atDepth: depth)
 			#expect(book.receive(1, from: sender(depth: 3)) == nil)
 			#expect(book.viewOrdinal(for: sender(depth: 3)) == 0)
-			#expect(
-				book.receive(1, from: sender(in: newLineage, depth: depth))?
-					.viewOrdinal == 1)
+			let current = sender(in: newLineage, depth: depth)
+			#expect(book.receive(1, from: current) != nil)
+			#expect(book.viewOrdinal(for: current) == 1)
 		}
 	}
 
@@ -352,7 +355,7 @@ struct StreamBookTests {
 		#expect(book.view(of: 1)?.holeCount == 1)
 		#expect(
 			book.receive(6, from: sender(depth: 4))
-				== StreamBook.Receipt(viewOrdinal: 1, isHighest: false))
+				== StreamBook.Receipt(isHighest: false))
 		#expect(book.view(of: 1)?.highest == 7)
 		#expect(book.view(of: 1)?.holeCount == 0)
 		#expect(book.view(of: 2)?.highest == .max)

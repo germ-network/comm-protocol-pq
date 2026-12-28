@@ -16,8 +16,8 @@ struct WelcomeBook: Codable, Sendable {
 	/// Creates a book that has seen no Welcome.
 	init() {}
 
-	/// Opens a Welcome, or returns `nil` if it can't be opened, repeats one that was decided on,
-	/// isn't admitted, or has an introduction that doesn't parse. The book records the last two
+	/// Returns whether to keep a Welcome that was opened. If not, it repeats one that was decided
+	/// on, isn't admitted, or has an introduction that doesn't parse. The book records the last two
 	/// as disposed of.
 	///
 	/// Read the record that holds `initiatorKeyPackage` at once, and keep it with the Welcome:
@@ -31,17 +31,13 @@ struct WelcomeBook: Codable, Sendable {
 	///     mailbox the Welcome came through. A standing grant, or a grant of the predecessor
 	///     protocol, admits it whatever the policy. Another grant is no way in for a Welcome, and
 	///     admits none.
-	mutating func open(
-		_ welcome: Data, isAdmitted: Bool, by scheme: some SessionScheme
-	) -> InspectedWelcome? {
-		guard let inspected = scheme.inspect(welcome),
-			!decided.contains(inspected.groupID)
-		else { return nil }
-		guard isAdmitted, inspected.parsedIntroduction != nil else {
-			dispose(of: inspected)
-			return nil
+	mutating func admit(_ welcome: InspectedWelcome, isAdmitted: Bool) -> Bool {
+		guard !decided.contains(welcome.groupID) else { return false }
+		guard isAdmitted, welcome.parsedIntroduction != nil else {
+			dispose(of: welcome)
+			return false
 		}
-		return inspected
+		return true
 	}
 
 	/// Accepts a Welcome if everything it depends on holds now.
@@ -50,7 +46,7 @@ struct WelcomeBook: Codable, Sendable {
 	/// since the Welcome was opened. Store the pin of that reading first.
 	///
 	/// - Parameters:
-	///   - isAdmitted: As in `open`, with the contact policy as it is now.
+	///   - isAdmitted: As in `admit`, with the contact policy as it is now.
 	///   - records: The initiator's KeyPackage records, current and replaced, as
 	///     `ReplacedKeyPackageReading` takes them.
 	///   - keyReading: What the initiator's key record says now, or `nil` if none was usable. It
