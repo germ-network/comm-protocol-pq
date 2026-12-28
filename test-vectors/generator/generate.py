@@ -1,13 +1,14 @@
 """Writes the test vectors of Comm Protocol (PQ), one JSON file per area, from inputs.json.
 
-Section numbers are those of comm-protocol-pq.md. This script is written from that text alone,
-not from the Swift code, so that a misreading in one shows as a difference. It doesn't write
-the ed25519-*.json files.
+Section numbers are those of comm-protocol-pq.md. This script is written from that text and
+those it cites, not from the Swift code, so that a misreading in one shows as a difference. It
+doesn't write the ed25519-*.json files.
 
 Needs requirements.txt, and https://github.com/trailofbits/sequencehash-py at the commit that
 .github/workflows/ci.yml names on PYTHONPATH.
 """
 
+import hashlib
 import json
 from functools import cache
 from pathlib import Path
@@ -15,6 +16,7 @@ from pathlib import Path
 import cbor2
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA65PrivateKey
+from cryptography.hazmat.primitives.asymmetric.mlkem import MLKEM768PrivateKey
 from sequencehash import SequenceHash
 
 HERE = Path(__file__).resolve().parent
@@ -26,14 +28,30 @@ SUITE_SCHEME = {0: 0x0807, 1: 0x0905}
 CLAIM_ATPROTO = 1
 CONTEXT_TAG = {"2p_mls": 1, "bundle": 2, "prejoin": 3}  # Section 13.5
 MLDSA_CONTEXT = b"comm-protocol/1"
+MLS_MLDSA_CONTEXT = b""  # RFC 9420 Section 5.1.2 names none: read as the empty one
+MLDSA65_SIGNATURE_SIZE = 3309
 SUITE_0_PREFIX = b"comm-protocol/suite0-sign/1"
 NSID = "lexicon.placeholder.messaging."
 ACK_WINDOW = 1024  # Section 9.3
 CONTENT_HASH = 1  # Section 9.4: fixed by the content format, not by the sender's suite
 
+MLS10 = 1  # RFC 9420 Section 6
+CIPHERSUITE = 0x0021  # Section 8.3
+LEAF_KEY_SCHEME = 0x0905  # ML-DSA-65, by the ciphersuite
+CREDENTIAL_TYPE = 0xF000  # Section 8.4: plus the suite
+MLS_SLIM_KEY_PACKAGE = 0x0008  # draft-robert-mls-slim-01 Section 16.2
+SLIM_MLS = 0x000C  # draft-robert-mls-slim-01 Section 16.1
+APP_DATA_DICTIONARY = 0x0006  # draft-ietf-mls-extensions-09 Section 7.2.1
+# draft-robert-mls-slim-01 Section 7.2 leaves it TBD; this one is from the private-use range.
+OUTER_KEY_PACKAGE_HASH = 0x8001
+
 
 def u16(value):
     return value.to_bytes(2, "big")
+
+
+def u32(value):
+    return value.to_bytes(4, "big")
 
 
 def u64(value):
@@ -80,8 +98,8 @@ def private_key(suite, seed):
     return kind(unhex(seed))
 
 
-def sign(key, message, area, fields, read):
-    """Signs M (Section 4.1).
+def sign(key, message, area, fields, read, context=MLDSA_CONTEXT):
+    """Signs M (Section 4.1), or what MLS signs, with its context.
 
     An ML-DSA signature is random, so the one `read` finds in the existing output case with
     these fields is kept while it verifies.
@@ -91,10 +109,10 @@ def sign(key, message, area, fields, read):
     try:
         cases = json.loads((OUT / f"{area}.json").read_text(encoding="utf-8"))
         existing = read(next(case for case in cases if pick(case, *fields) == fields))
-        key.public_key().verify(existing, message, MLDSA_CONTEXT)
+        key.public_key().verify(existing, message, context)
         return existing
     except Exception:  # absent, or damaged in whatever way
-        return key.sign(message, MLDSA_CONTEXT)
+        return key.sign(message, context)
 
 
 def encode_identity(suite, public_key, did, lineage, depth, authority):
@@ -198,16 +216,102 @@ def key_record(successions):
     return cases
 
 
+def encode_leaf_credential(identity, tag, value, scheme, leaf_key, *existing):
+    """M and the encoded LeafCredential (Section 8.4)."""
+    message = sequence_hash(
+        identity["suite"], "comm-protocol/leaf-credential/1", identity["reference"], u16(tag),
+        value, u16(scheme), leaf_key)
+    return message, cbor_map({
+        1: cbor(identity["reference"]), 2: cbor([tag, value]), 3: cbor(scheme),
+        4: cbor(sign(identity["key"], message, *existing))})
+
+
+def vector(*items):
+    """A variable-size vector (RFC 9420 Section 2.1.2)."""
+    data = b"".join(items)
+    assert len(data) < 1 << 14
+    return (bytes([len(data)]) if len(data) < 64 else u16(1 << 14 | len(data))) + data
+
+
+def labeled(label, content):
+    """RefHashInput and SignContent, which have one form (RFC 9420 Sections 5.2 and 5.1.2)."""
+    return vector(b"MLS 1.0 " + label.encode()) + vector(content)
+
+
+def mls_hash(data):
+    return hashlib.sha384(data).digest()
+
+
+def slim_reference(kind, value):
+    """draft-robert-mls-slim-01 Section 4."""
+    return mls_hash(labeled(f"SlimMLS {kind}", value))
+
+
+def slim_key_package(case, identity):
+    """The SlimKeyPackage of a batch of one, and the objects it references.
+
+    draft-robert-mls-slim-01 Section 7.3.
+    """
+    def existing(index):  # each object that holds a signature ends with it
+        return ("key-package-record", pick(case, "name"),
+                lambda c: unhex(c["objects"][index])[-MLDSA65_SIGNATURE_SIZE:])
+
+    init_key, encryption_key = (
+        MLKEM768PrivateKey.from_seed_bytes(unhex(case[seed])).public_key().public_bytes_raw()
+        for seed in ("initSeed", "encryptionSeed"))
+    signer = MLDSA65PrivateKey.from_seed_bytes(unhex(case["signatureSeed"]))
+    signature_key = signer.public_key().public_bytes_raw()
+    assert identity["suite"] != 0  # Section 8.4: suite 0 has no credential type
+    credential_type, grease = u16(CREDENTIAL_TYPE + identity["suite"]), u16(case["grease"])
+    _, credential = encode_leaf_credential(
+        identity, CONTEXT_TAG["prejoin"], b"", LEAF_KEY_SCHEME, signature_key, *existing(3))
+    objects = [vector(init_key), vector(encryption_key), vector(signature_key),
+               credential_type + vector(credential)]
+    init_key_ref, *leaf_refs = (
+        vector(slim_reference(kind, value)) for kind, value in zip(
+            ("HPKEPublicKey", "HPKEPublicKey", "SignaturePublicKey", "Credential"), objects))
+
+    version = u16(MLS10) + u16(CIPHERSUITE)
+    grease_extension = grease + vector()
+    outer = version + init_key_ref + vector(grease_extension)
+    dictionary = vector(  # draft-ietf-mls-extensions-09 Section 4.6
+        u16(OUTER_KEY_PACKAGE_HASH) + vector(vector(mls_hash(outer))))
+    leaf = b"".join([
+        *leaf_refs,
+        vector(u16(MLS10)), vector(u16(CIPHERSUITE), grease),  # RFC 9420 Section 7.2
+        vector(u16(APP_DATA_DICTIONARY), u16(SLIM_MLS), grease), vector(grease),
+        vector(credential_type, grease),
+        b"\1", u64(0), u64(2**64 - 1),  # key_package, and the lifetime of Section 6.1.3
+        vector(u16(APP_DATA_DICTIONARY) + vector(dictionary), grease_extension)])
+    leaf_index, tree_size = 0, 1
+    # draft-robert-mls-slim-01 Section 7.1 leaves HashWithLabel undefined: read as the hash of
+    # what SignWithLabel signs.
+    root = mls_hash(labeled("SlimKeyPackageLeaf", leaf))
+    batch = version + leaf_refs[1] + u32(tree_size) + vector(root)
+    signature = vector(sign(signer, labeled("SlimKeyPackageBatchTBS", batch), *existing(4),
+                            context=MLS_MLDSA_CONTEXT))
+    # Section 4 of the draft hashes TLS encodings, Section 7.3 "the raw signature bytes": read as
+    # the signature with its length.
+    signature_ref = vector(slim_reference("Signature", signature))
+    proof = u32(leaf_index) + u32(tree_size) + vector()
+    return outer + leaf + signature_ref + proof, [*objects, signature]
+
+
 def key_package_record():
     cases = []
     for case in INPUTS["key-package-record"]:
+        identity = descriptor(case["descriptor"])
+        key_package, objects = slim_key_package(case, identity)
+        reference = slim_reference("KeyPackage Reference", key_package)
         signatures, versions_input, message = sign_record(
-            "key-package-record", case, "keyPackage", unhex(case["slimKeyPackageRef"]),
+            "key-package-record", case, "keyPackage", reference,
             case["relay"].encode(), u64(case["counter"]), case["repository"].encode())
         cases.append({
             **pick(case, "name", "repository"),
-            "identityDescriptor": descriptor(case["descriptor"])["encoded"],
-            **pick(case, "slimKeyPackageRef", "relay", "counter"),
+            "identityDescriptor": identity["encoded"],
+            "keyPackage": u16(MLS10) + u16(MLS_SLIM_KEY_PACKAGE) + key_package,
+            "objects": objects, "slimKeyPackageRef": reference,
+            **pick(case, "relay", "counter"),
             "signatures": signatures, "versionsInput": versions_input, "message": message,
         })
     return cases
@@ -217,20 +321,16 @@ def leaf_credential():
     cases = []
     for case in INPUTS["leaf-credential"]:
         identity = descriptor(case["descriptor"])
-        tag, value = CONTEXT_TAG[case["context"]], unhex(case["contextValue"])
-        message = sequence_hash(
-            identity["suite"], "comm-protocol/leaf-credential/1", identity["reference"], u16(tag),
-            value, u16(case["leafKeyScheme"]), unhex(case["leafKey"]))
-        signature = sign(identity["key"], message, "leaf-credential", pick(case, "name"),
-                         lambda c: cbor2.loads(unhex(c["encoded"]))[4])
+        tag = CONTEXT_TAG[case["context"]]
+        message, encoded = encode_leaf_credential(
+            identity, tag, unhex(case["contextValue"]), case["leafKeyScheme"],
+            unhex(case["leafKey"]), "leaf-credential", pick(case, "name"),
+            lambda c: cbor2.loads(unhex(c["encoded"]))[4])
         cases.append({
             "name": case["name"], "seed": identity["seed"], "descriptor": identity["encoded"],
             "contextTag": tag,
             **pick(case, "contextValue", "leafKeyScheme", "leafKey"),
-            "message": message,
-            "encoded": cbor_map({
-                1: cbor(identity["reference"]), 2: cbor([tag, value]),
-                3: cbor(case["leafKeyScheme"]), 4: cbor(signature)}),
+            "message": message, "encoded": encoded,
         })
     return cases
 
