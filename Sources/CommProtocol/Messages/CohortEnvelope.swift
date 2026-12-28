@@ -144,8 +144,7 @@ extension ThreadID: Codable {
 extension KeyedDecodingContainer {
 	/// Returns `nil` only if `key` is absent, where `decodeIfPresent` also reads null and
 	/// undefined as absent.
-	fileprivate func decodeOptional<T: Decodable>(_ type: T.Type, forKey key: Key) throws -> T?
-	{
+	func decodeOptional<T: Decodable>(_ type: T.Type, forKey key: Key) throws -> T? {
 		contains(key) ? try decode(type, forKey: key) : nil
 	}
 
