@@ -168,11 +168,13 @@ struct KeyRecordReadingTests {
 
 	@Test("A record of a suite-0 key is unusable, also over a post-quantum pin")
 	func rejectsSuiteDowngrade() throws {
-		let classical = try Identity(seed: Data(repeating: 1, count: 32), suite: .suite0)
 		let postQuantum = try chain(nil)[0]
 		let pin = try #require(read(published(postQuantum, at: revision(1)))?.accepted)
-		let record = try published(
-			classical, counter: 2, path: .currentKey(.suite0), at: revision(2))
+		let record = VerifiedRecord(
+			try CurrentKeyRecord.suite0(
+				seed: Data(repeating: 1, count: 32), counter: 2),
+			in: aliceDID, at: .currentKey(.suite0), cid: "record 2",
+			revision: revision(2))
 		let control = try published(postQuantum, counter: 2, at: revision(2))
 		for pin in [nil, pin] {
 			#expect(read(record, pin: pin) == nil)
