@@ -178,10 +178,8 @@ struct CurrentKeyRecordTests {
 
 	@Test("A record of a suite-0 key is not signed, whatever its signature")
 	func rejectsSuite0() throws {
-		let classical = try Identity(seed: Data(repeating: 1, count: 32), suite: .suite0)
-		let record = try CurrentKeyRecord(
-			descriptor: classical.descriptor, hops: [], counter: 1,
-			signedBy: classical.key)
+		let record = try CurrentKeyRecord.suite0(
+			seed: Data(repeating: 1, count: 32), counter: 1)
 		#expect(record.signedDescriptor() == nil)
 	}
 
@@ -233,6 +231,21 @@ extension CurrentKeyRecord {
 			},
 			did: try #require(DID(vector.did)), counter: vector.counter,
 			signatures: try .init(vector.signatures))
+	}
+
+	/// Returns the record of the suite-0 key that `seed` determines, with a good signature.
+	static func suite0(seed: Data, counter: UInt64) throws -> Self {
+		let descriptor = try Identity(seed: seed, suite: .suite0).descriptor
+		let did = descriptor.claim.did
+		let inputs = signatureInputs(
+			versions: [1], descriptor: descriptor, proofs: [], did: did,
+			counter: counter)
+		return Self(
+			identityDescriptor: try StrictCBOR.encode(descriptor), succession: [],
+			did: did, counter: counter,
+			signatures: [
+				1: try suite0Signature(seed: seed, under: .keyRecord, over: inputs)
+			])
 	}
 
 	/// Returns this record with other fields under the same signatures, unless they change too.

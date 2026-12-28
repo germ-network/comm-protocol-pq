@@ -368,7 +368,8 @@ struct RecordWritePlanTests {
 			keyPackage.with(
 				counter: highest,
 				signatures: [
-					1: try classical.key.signature(
+					1: try suite0Signature(
+						seed: Data(repeating: 6, count: 32),
 						under: .keyPackageRecord, over: otherSuite)
 				]),
 			try KeyPackageRecord(
