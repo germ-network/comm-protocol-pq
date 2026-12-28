@@ -1634,7 +1634,7 @@ multipart bodies (a message has one Body with at most one attachment), MIMI topi
 Attachment = {
   1 => bstr             ; sealHeader: salt ‖ commitment ‖ keyed snapshot of the sealed container
   2 => bstr             ; ciphertextDigest: storage name and fetch check
-  3 => bstr             ; plaintextDigest: content claim; the container's AAD
+  3 => bstr             ; plaintextDigest: content claim; [RAAE]'s global associated data
   4 => uint             ; plaintextLength: cap before fetching; segment geometry
   5 => bstr .size 32    ; cek: the attachment's content-encryption key
   * int => any                        ; unknown keys, ignored
@@ -1654,8 +1654,18 @@ AudioParams = {
   carries at most one attachment.
 - **Sealing.** The blob is sealed under SEAL-attachment ([SEAL] Section 7, over [RAAE]),
   SEAL's scheme for write-once content whose segments are checked one at a time, with
-  AES-256-GCM and HKDF-SHA-256. It has 65536-byte segments and is keyed by `cek`. The
-  scheme is fixed by this document and never named on the wire.
+  AES-256-GCM and HKDF-SHA-256. It has 65536-byte segments and is keyed by `cek`.
+  `plaintextDigest` is the global associated data `G` ([RAAE] Section 4.2.4), and the
+  per-segment associated data `A_i` ([RAAE] Section 4.4.2) is empty. The scheme is fixed by
+  this document and never named on the wire.
+- **Layout.** This fixes what [SEAL] Section 4 leaves to the consuming protocol. The sealed
+  blob is in the aligned layout ([SEAL] Section 4.2), with no prefix. Its leading slot runs
+  from the end of the header to the next multiple of 65536. The first segment fills the
+  slot, with the fewest segments such that none is empty. An empty plaintext is one empty
+  segment, and a plaintext no longer than the slot is one segment, which ends the blob.
+  Where no segment count fits, the slot is filled with zeros (none when the header ends on a
+  multiple of 65536), and the plaintext is split into ceil(`plaintextLength` / 65536)
+  segments, every one but the last full.
 - **Digests.** `ciphertextDigest`, `plaintextDigest` and the digests in `checkpoints` are
   the 32-byte `LH` of [RAAE] Section 4.3 under that cipher suite: HMAC-SHA-256 with the key
   `utf8("raAE-LP-v1")`, over the whole sealed blob, the whole plaintext and the plaintext
@@ -1672,8 +1682,6 @@ AudioParams = {
 - **Re-sending.** A re-sent frame carries the same `Attachment`. The sender keeps the
   sealed blob until the frame is acknowledged, and uploads the same bytes again only if
   the recipient's copy is gone; it never seals again.
-
-[Open: the serialization details that [SEAL] Section 4 leaves to the consuming protocol.]
 
 ## 10. Transport and Addressing
 
@@ -2386,6 +2394,8 @@ The vectors are in [`test-vectors/`](../test-vectors/), as JSON. Each file is a 
 | `cohort-envelope.json` | 10 | a CohortEnvelope with each of its fields (Section 9.2) |
 | `ack.json` | 14 | an Ack made from the frames taken, with a trimmed and a full bitmap (Section 9.3) |
 | `content.json` | 15 | a Content and its MessageRef, for each body type, and each operation but a repair, which has the form of an edit (Section 9.4) |
+| `attachment.json` | 3 | an Attachment and its sealed blob, of a plaintext whose byte `i` is `i mod 251`, with the digest of each prefix that ends with a segment (Section 9.5) |
+| `attachment-layout.json` | 15 | where the parts of a sealed blob are, by the length of the plaintext (Section 9.5) |
 
 **How they are made.** `generator/generate.py` writes every file but the two `ed25519-` ones
 from `generator/inputs.json`. It is written from this document, not from the Swift code, and
@@ -2401,6 +2411,7 @@ again and fails if a file it writes changes; the two `ed25519-` files are checke
 tests alone.
 
 **What they do not cover.** MLS objects (KeyPackages, Welcomes, commits) and which of them are
-valid; sealed attachments; repository proofs and the JSON form of records; suite migration;
-relay requests; and the procedures that depend on a reader's state, such as pins, continuity
-and the pool of sessions.
+valid; the bytes of a sealed attachment of more than 1024 segments or with a padded slot;
+repository proofs and the JSON form of records; suite migration; relay requests; and the
+procedures that depend on a reader's state, such as pins, continuity and the pool of
+sessions.

@@ -1,0 +1,137 @@
+[
+	{
+		"name": "empty",
+		"plaintextLength": 0,
+		"segmentCount": 1,
+		"headerLength": 176,
+		"paddingLength": 0,
+		"firstSegmentLength": 0,
+		"blobLength": 176
+	},
+	{
+		"name": "one byte",
+		"plaintextLength": 1,
+		"segmentCount": 1,
+		"headerLength": 176,
+		"paddingLength": 0,
+		"firstSegmentLength": 1,
+		"blobLength": 177
+	},
+	{
+		"name": "the longest of one segment",
+		"plaintextLength": 65360,
+		"segmentCount": 1,
+		"headerLength": 176,
+		"paddingLength": 0,
+		"firstSegmentLength": 65360,
+		"blobLength": 65536
+	},
+	{
+		"name": "the shortest of two segments",
+		"plaintextLength": 65361,
+		"segmentCount": 2,
+		"headerLength": 224,
+		"paddingLength": 0,
+		"firstSegmentLength": 65312,
+		"blobLength": 65585
+	},
+	{
+		"name": "the longest of two segments",
+		"plaintextLength": 130848,
+		"segmentCount": 2,
+		"headerLength": 224,
+		"paddingLength": 0,
+		"firstSegmentLength": 65312,
+		"blobLength": 131072
+	},
+	{
+		"name": "the shortest of three segments",
+		"plaintextLength": 130849,
+		"segmentCount": 3,
+		"headerLength": 272,
+		"paddingLength": 0,
+		"firstSegmentLength": 65264,
+		"blobLength": 131121
+	},
+	{
+		"name": "the longest of one epoch, 1024 segments",
+		"plaintextLength": 67059584,
+		"segmentCount": 1024,
+		"headerLength": 49280,
+		"paddingLength": 0,
+		"firstSegmentLength": 16256,
+		"blobLength": 67108864
+	},
+	{
+		"name": "the shortest of two epochs",
+		"plaintextLength": 67059585,
+		"segmentCount": 1025,
+		"headerLength": 49360,
+		"paddingLength": 0,
+		"firstSegmentLength": 16176,
+		"blobLength": 67108945
+	},
+	{
+		"name": "the last before the first padded run",
+		"plaintextLength": 89129008,
+		"segmentCount": 1361,
+		"headerLength": 65488,
+		"paddingLength": 0,
+		"firstSegmentLength": 48,
+		"blobLength": 89194496
+	},
+	{
+		"name": "the first of the first padded run",
+		"plaintextLength": 89129009,
+		"segmentCount": 1361,
+		"headerLength": 65488,
+		"paddingLength": 48,
+		"firstSegmentLength": 65536,
+		"blobLength": 89194545
+	},
+	{
+		"name": "the last of that run with zeros in the slot",
+		"plaintextLength": 89194496,
+		"segmentCount": 1361,
+		"headerLength": 65488,
+		"paddingLength": 48,
+		"firstSegmentLength": 65536,
+		"blobLength": 89260032
+	},
+	{
+		"name": "the first of that run whose header ends on a boundary",
+		"plaintextLength": 89194497,
+		"segmentCount": 1362,
+		"headerLength": 65536,
+		"paddingLength": 0,
+		"firstSegmentLength": 65536,
+		"blobLength": 89260033
+	},
+	{
+		"name": "the last of the first padded run",
+		"plaintextLength": 89259984,
+		"segmentCount": 1362,
+		"headerLength": 65536,
+		"paddingLength": 0,
+		"firstSegmentLength": 65536,
+		"blobLength": 89325520
+	},
+	{
+		"name": "the first after the first padded run",
+		"plaintextLength": 89259985,
+		"segmentCount": 1363,
+		"headerLength": 65584,
+		"paddingLength": 0,
+		"firstSegmentLength": 65488,
+		"blobLength": 89325569
+	},
+	{
+		"name": "above 4 GiB",
+		"plaintextLength": 5000000000,
+		"segmentCount": 76295,
+		"headerLength": 3664656,
+		"paddingLength": 0,
+		"firstSegmentLength": 5360,
+		"blobLength": 5003664656
+	}
+]

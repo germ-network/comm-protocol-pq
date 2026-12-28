@@ -7,6 +7,7 @@ let package = Package(
 	products: [
 		.library(name: "CommProtocol", targets: ["CommProtocol"]),
 		.library(name: "CommProtocolAtproto", targets: ["CommProtocolAtproto"]),
+		.library(name: "CommProtocolAttachments", targets: ["CommProtocolAttachments"]),
 		.library(name: "CommProtocolMLS", targets: ["CommProtocolMLS"]),
 	],
 	dependencies: [
@@ -35,6 +36,11 @@ let package = Package(
 			url: "https://github.com/germ-network/swift-mls.git",
 			revision: "b84e0aedbdcec3ba9fb174a7e1b157d24b6daa13"
 		),
+		// Has SEAL-attachment, before a release does.
+		.package(
+			url: "https://github.com/germ-network/swift-raae.git",
+			revision: "846c4739346d2295bebc99001e855aef0d8c06e7"
+		),
 	],
 	targets: [
 		.target(
@@ -53,6 +59,16 @@ let package = Package(
 				.product(name: "AtprotoTypesVerify", package: "AtprotoTypes"),
 				.product(name: "AtprotoClient", package: "AtprotoClient"),
 				.product(name: "GermConvenience", package: "GermConvenience"),
+			]
+		),
+		// Apart from CommProtocol because swift-raae links BoringSSL on every platform.
+		.target(
+			name: "CommProtocolAttachments",
+			dependencies: [
+				"CommProtocol",
+				.product(name: "Crypto", package: "swift-crypto"),
+				.product(name: "RAAE", package: "swift-raae"),
+				.product(name: "SEAL", package: "swift-raae"),
 			]
 		),
 		.target(
@@ -82,6 +98,16 @@ let package = Package(
 				.product(name: "AtprotoTypesVerifyMocks", package: "AtprotoTypes"),
 				.product(name: "GermConvenienceHTTP", package: "GermConvenience"),
 				.product(name: "Crypto", package: "swift-crypto"),
+			]
+		),
+		.testTarget(
+			name: "CommProtocolAttachmentsTests",
+			dependencies: [
+				"CommProtocolAttachments",
+				"VectorSupport",
+				.product(name: "Crypto", package: "swift-crypto"),
+				.product(name: "RAAE", package: "swift-raae"),
+				.product(name: "SEAL", package: "swift-raae"),
 			]
 		),
 		.testTarget(
