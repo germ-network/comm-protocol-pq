@@ -105,6 +105,10 @@ struct SampleKeyPackages: KeyPackageValidating {
 	private let contents: [Data: KeyPackageContents]
 
 	init(_ valid: KeyPackageContents...) {
+		self.init(valid)
+	}
+
+	init(_ valid: [KeyPackageContents]) {
 		contents = Dictionary(
 			uniqueKeysWithValues: valid.map { ($0.reference.bytes, $0) })
 	}
@@ -113,6 +117,11 @@ struct SampleKeyPackages: KeyPackageValidating {
 		of keyPackage: Data, resolvingFrom objects: [Data]
 	) -> KeyPackageContents? {
 		objects.contains(sampleObject) ? contents[keyPackage] : nil
+	}
+
+	/// Returns what the KeyPackage named by `reference` says, as its owner knows it.
+	func contents(of reference: SlimKeyPackageRef) -> KeyPackageContents? {
+		contents[reference.bytes]
 	}
 }
 

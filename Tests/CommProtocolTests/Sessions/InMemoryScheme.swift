@@ -1,0 +1,178 @@
+import Crypto
+import Foundation
+
+@testable import CommProtocol
+
+/// A session scheme that hides nothing: its Welcomes and messages are JSON.
+struct InMemoryScheme: SessionScheme {
+	/// The KeyPackages that MLS finds valid.
+	let keyPackages: SampleKeyPackages
+	/// The KeyPackages whose private keys this member has.
+	var held: Set<SlimKeyPackageRef>
+	/// The credential types that a group this scheme creates requires.
+	var requiredCredentialTypes: Set<UInt16> = [0xF001]
+
+	struct Failure: Error {}
+
+	fileprivate struct Leaf: Codable {
+		let credentialType: UInt16
+		let credential: Data
+		let key: Data
+	}
+
+	private struct Welcome: Codable {
+		let seed: Data
+		let initiator: SlimKeyPackageRef
+		let recipient: SlimKeyPackageRef
+		let requiredCredentialTypes: Set<UInt16>
+		let introduction: Data
+
+		var groupID: Data {
+			Data(SHA256.hash(data: seed + initiator.bytes + recipient.bytes))
+		}
+	}
+
+	private struct JoinState: Codable {
+		let ownLeaf: Leaf
+		let requiredCredentialTypes: Set<UInt16>
+	}
+
+	/// The leaf of each KeyPackage in `held`, which its owner has without reading a record.
+	private var ownLeaves: [SlimKeyPackageRef: Leaf] {
+		Dictionary(
+			uniqueKeysWithValues: held.compactMap { reference in
+				keyPackages.contents(of: reference).map { (reference, Leaf($0)) }
+			})
+	}
+
+	func validatedContents(
+		of keyPackage: Data, resolvingFrom objects: [Data]
+	) -> KeyPackageContents? {
+		keyPackages.validatedContents(of: keyPackage, resolvingFrom: objects)
+	}
+
+	func makeGroup(
+		from own: CurrentKeyPackage, to peer: CurrentKeyPackage, introduction: Data
+	) throws -> (group: InMemoryGroup, welcome: Data) {
+		guard let ownLeaf = ownLeaves[own.reference],
+			let peerContents = validatedContents(
+				of: peer.record.keyPackage, resolvingFrom: peer.record.objects)
+		else { throw Failure() }
+		let welcome = Welcome(
+			seed: Data(UUID().uuidString.utf8), initiator: own.reference,
+			recipient: peer.reference, requiredCredentialTypes: requiredCredentialTypes,
+			introduction: introduction)
+		let group = InMemoryGroup(
+			groupID: welcome.groupID, requiredCredentialTypes: requiredCredentialTypes,
+			isInitiator: true, own: ownLeaf, peer: Leaf(peerContents))
+		return (group, try JSONEncoder().encode(welcome))
+	}
+
+	func inspect(_ welcome: Data) -> InspectedWelcome? {
+		guard let welcome = try? JSONDecoder().decode(Welcome.self, from: welcome),
+			let ownLeaf = ownLeaves[welcome.recipient],
+			let joinState = try? JSONEncoder().encode(
+				JoinState(
+					ownLeaf: ownLeaf,
+					requiredCredentialTypes: welcome.requiredCredentialTypes))
+		else { return nil }
+		return InspectedWelcome(
+			groupID: welcome.groupID, initiatorKeyPackage: welcome.initiator,
+			introduction: welcome.introduction, joinState: joinState)
+	}
+
+	func join(_ welcome: InspectedWelcome, from initiator: KeyPackageRecord) -> InMemoryGroup? {
+		guard
+			let state = try? JSONDecoder().decode(
+				JoinState.self, from: welcome.joinState),
+			let peer = validatedContents(
+				of: initiator.keyPackage, resolvingFrom: initiator.objects),
+			peer.reference == welcome.initiatorKeyPackage
+		else { return nil }
+		return InMemoryGroup(
+			groupID: welcome.groupID,
+			requiredCredentialTypes: state.requiredCredentialTypes, isInitiator: false,
+			own: state.ownLeaf, peer: Leaf(peer))
+	}
+}
+
+extension InMemoryScheme.Leaf {
+	fileprivate init(_ contents: KeyPackageContents) {
+		self.init(
+			credentialType: contents.credentialType, credential: contents.credential,
+			key: contents.leafKey)
+	}
+}
+
+/// A group whose messages anyone can read, and which takes each once.
+struct InMemoryGroup: SessionGroup {
+	private struct Body: Codable {
+		let groupID: Data
+		let isFromInitiator: Bool
+		let number: Int
+		let frame: Data?
+		let committedLeaf: InMemoryScheme.Leaf?
+	}
+
+	private let groupID: Data
+	private let requiredCredentialTypes: Set<UInt16>
+	private let isInitiator: Bool
+	private var own: InMemoryScheme.Leaf
+	private var peer: InMemoryScheme.Leaf
+	private var sentCount = 0
+	private var opened: Set<Int> = []
+
+	fileprivate init(
+		groupID: Data, requiredCredentialTypes: Set<UInt16>, isInitiator: Bool,
+		own: InMemoryScheme.Leaf, peer: InMemoryScheme.Leaf
+	) {
+		self.groupID = groupID
+		self.requiredCredentialTypes = requiredCredentialTypes
+		self.isInitiator = isInitiator
+		self.own = own
+		self.peer = peer
+	}
+
+	var ownLeaf: SeatView { view(of: own) }
+	var peerLeaf: SeatView { view(of: peer) }
+
+	mutating func protect(_ frame: Data) throws -> Data {
+		try protect(frame, committing: nil)
+	}
+
+	/// Protects `frame`, if there is one, with a commit that moves this member's leaf to `key`.
+	mutating func protect(_ frame: Data?, movingTo key: Data, with credential: Data) throws
+		-> Data
+	{
+		own = InMemoryScheme.Leaf(
+			credentialType: own.credentialType, credential: credential, key: key)
+		return try protect(frame, committing: own)
+	}
+
+	mutating func unprotect(_ body: Data) throws -> UnprotectedBody {
+		let body = try JSONDecoder().decode(Body.self, from: body)
+		guard body.groupID == groupID, body.isFromInitiator != isInitiator,
+			opened.insert(body.number).inserted
+		else { throw InMemoryScheme.Failure() }
+		peer = body.committedLeaf ?? peer
+		return UnprotectedBody(
+			frame: body.frame, committedLeaf: body.committedLeaf.map(view))
+	}
+
+	private mutating func protect(
+		_ frame: Data?, committing leaf: InMemoryScheme.Leaf?
+	) throws -> Data {
+		sentCount += 1
+		return try JSONEncoder().encode(
+			Body(
+				groupID: groupID, isFromInitiator: isInitiator, number: sentCount,
+				frame: frame, committedLeaf: leaf))
+	}
+
+	private func view(of leaf: InMemoryScheme.Leaf) -> SeatView {
+		SeatView(
+			groupID: groupID, requiredCredentialTypes: requiredCredentialTypes,
+			credentialType: leaf.credentialType, credential: leaf.credential,
+			key: leaf.key, keyScheme: 0x0905)
+	}
+}

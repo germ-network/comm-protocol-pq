@@ -312,6 +312,16 @@ def cohort_envelope():
     return cases
 
 
+def introduction():
+    """Section 8.6."""
+    cases = []
+    for case in INPUTS["introduction"]:
+        grants = {g["member"]: encode_supply(g["grants"]) for g in case["grants"]}
+        cases.append(case | {"encoded": cbor_map({
+            2: cbor_map(grants), 3: cbor(unhex(case["standingGrant"]))})})
+    return cases
+
+
 def content():
     references = {None: None}
     cases = []
@@ -360,6 +370,7 @@ for area, cases in {
     "member-index": member_index(),
     "ack": ack(),
     "cohort-envelope": cohort_envelope(),
+    "introduction": introduction(),
     "content": content(),
     "identity-signatures": identity_signatures(),
     "sequence-hash": sequence_hashes(),
