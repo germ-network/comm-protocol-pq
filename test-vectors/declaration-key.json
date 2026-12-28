@@ -1,0 +1,72 @@
+[
+	{
+		"name": "an Ed25519 key",
+		"did": "did:plc:ewvi7nxzyoun6zhxrhs64oiz",
+		"currentKey": "0303a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+		"descriptor": "a601000282190807582003a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b803820158206469643a706c633a65777669376e787a796f756e367a687872687336346f697a04f6050006f6",
+		"reference": "00000f4fa1b68395ebc98676aa058600f133efa4b9863350519212e6ebe7cc463cca"
+	},
+	{
+		"name": "an Ed25519 key of a did:web",
+		"did": "did:web:alice.example.com",
+		"currentKey": "0329acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd7",
+		"descriptor": "a601000282190807582029acbae141bccaf0b22e1a94d34d0bc7361e526d0bfe12c89794bc9322966dd703820158196469643a7765623a616c6963652e6578616d706c652e636f6d04f6050006f6",
+		"reference": "0000a2f17a0c1a4e3f4100314b4197ed139ace02d4146d64989886573859c4386aed"
+	},
+	{
+		"name": "a small-order key, which verifies nothing",
+		"did": "did:plc:ewvi7nxzyoun6zhxrhs64oiz",
+		"currentKey": "030100000000000000000000000000000000000000000000000000000000000000",
+		"descriptor": "a6010002821908075820010000000000000000000000000000000000000000000000000000000000000003820158206469643a706c633a65777669376e787a796f756e367a687872687336346f697a04f6050006f6",
+		"reference": "00001a6ab523379bfeef81997cb9616c5e74821ed2d3974a87092a793da28d0941da"
+	},
+	{
+		"name": "empty",
+		"did": "did:plc:ewvi7nxzyoun6zhxrhs64oiz",
+		"currentKey": "",
+		"descriptor": null,
+		"reference": null
+	},
+	{
+		"name": "the type byte alone",
+		"did": "did:plc:ewvi7nxzyoun6zhxrhs64oiz",
+		"currentKey": "03",
+		"descriptor": null,
+		"reference": null
+	},
+	{
+		"name": "a key without its type byte",
+		"did": "did:plc:ewvi7nxzyoun6zhxrhs64oiz",
+		"currentKey": "03a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+		"descriptor": null,
+		"reference": null
+	},
+	{
+		"name": "a key one byte short",
+		"did": "did:plc:ewvi7nxzyoun6zhxrhs64oiz",
+		"currentKey": "0303a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531",
+		"descriptor": null,
+		"reference": null
+	},
+	{
+		"name": "a key one byte long",
+		"did": "did:plc:ewvi7nxzyoun6zhxrhs64oiz",
+		"currentKey": "0303a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b800",
+		"descriptor": null,
+		"reference": null
+	},
+	{
+		"name": "an X25519 key",
+		"did": "did:plc:ewvi7nxzyoun6zhxrhs64oiz",
+		"currentKey": "0203a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+		"descriptor": null,
+		"reference": null
+	},
+	{
+		"name": "the type after Ed25519",
+		"did": "did:plc:ewvi7nxzyoun6zhxrhs64oiz",
+		"currentKey": "0403a107bff3ce10be1d70dd18e74bc09967e4d6309ba50d5f1ddc8664125531b8",
+		"descriptor": null,
+		"reference": null
+	}
+]
