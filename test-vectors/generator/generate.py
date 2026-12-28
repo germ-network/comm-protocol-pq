@@ -313,12 +313,16 @@ def cohort_envelope():
 
 
 def introduction():
-    """Section 8.6."""
+    """Section 8.6. `firstFrame` names a case of "cohort-envelope", whose encoding it stands for."""
+    envelopes = {case["name"]: case["encoded"] for case in cohort_envelope()}
     cases = []
     for case in INPUTS["introduction"]:
         grants = {g["member"]: encode_supply(g["grants"]) for g in case["grants"]}
+        if "firstFrame" in case:
+            case = case | {"firstFrame": envelopes[case["firstFrame"]]}
         cases.append(case | {"encoded": cbor_map({
-            2: cbor_map(grants), 3: cbor(unhex(case["standingGrant"]))})})
+            2: cbor_map(grants), 3: cbor(unhex(case["standingGrant"])),
+            4: optional(case.get("firstFrame"))})})
     return cases
 
 

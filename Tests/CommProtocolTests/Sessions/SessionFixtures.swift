@@ -105,11 +105,18 @@ struct Side {
 		}
 	}
 
-	mutating func start(with other: Side, at now: Date = midnight) throws {
-		try chat.startSession(
-			with: other.records(at: now), from: member.published, drawingOn: &pool,
+	/// Founds a session with the other, whose Welcome says `text` if there is one.
+	@discardableResult
+	mutating func start(
+		with other: Side, saying text: String? = nil, in thread: ThreadID? = nil,
+		at now: Date = midnight
+	) throws -> MessageRef? {
+		let reference = try chat.startSession(
+			with: other.records(at: now), from: member.published,
+			sending: text.map { .text($0) }, in: thread, drawingOn: &pool,
 			by: scheme(reading: other), now: now)
 		try store()
+		return reference
 	}
 
 	/// Accepts the oldest pending Welcome.
@@ -143,16 +150,12 @@ struct Side {
 	mutating func receive(_ delivery: Delivery, at now: Date = midnight) throws {
 		switch delivery {
 		case .message(let body, let address):
-			chat.receive(body, at: address.key, by: scheme(), now: now)
+			chat.receive(
+				body, through: DeliveryRoute(address?.key), by: scheme(), now: now)
 		case .welcome(let welcome, let standingGrant):
-			let body = try #require(welcome.deliverableBody(at: now))
-			if let standingGrant {
-				chat.receive(body, at: standingGrant, by: scheme(), now: now)
-			} else {
-				chat.receive(
-					welcome: body, through: .didMailbox(isAdmitted: true),
-					by: scheme(), now: now)
-			}
+			chat.receive(
+				try #require(welcome.deliverableBody(at: now)),
+				through: DeliveryRoute(standingGrant), by: scheme(), now: now)
 		}
 		try store()
 	}
@@ -339,10 +342,33 @@ extension DeliveryAddress {
 	}
 }
 
+extension DeliveryRoute {
+	/// The way to the mailbox with that key, or to the DID mailbox of an admitted sender.
+	init(_ key: MailboxKey?) {
+		self = key.map(DeliveryRoute.mailbox) ?? .didMailbox(isAdmitted: true)
+	}
+}
+
 extension Delivery {
 	/// The body of a message.
 	var body: Data? {
 		if case .message(let body, _) = self { body } else { nil }
+	}
+
+	/// The body of a Welcome.
+	var welcomeBody: Data? {
+		if case .welcome(let welcome, _) = self {
+			welcome.deliverableBody(at: midnight)
+		} else {
+			nil
+		}
+	}
+
+	/// Returns what a Welcome that `side` can open says of its founder.
+	func introduction(openedBy side: Side) throws -> Introduction? {
+		try welcomeBody.flatMap(side.scheme().inspect).map {
+			try StrictCBOR.decode(Introduction.self, from: $0.introduction)
+		}
 	}
 
 	/// The frame of a message.
@@ -367,7 +393,7 @@ extension Delivery {
 	/// The key of the mailbox it goes to, or `nil` for a DID mailbox.
 	var key: MailboxKey? {
 		switch self {
-		case .message(_, let address): address.key
+		case .message(_, let address): address?.key
 		case .welcome(_, let standingGrant): standingGrant
 		}
 	}

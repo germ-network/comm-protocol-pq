@@ -115,20 +115,35 @@ extension Conversation {
 	/// - Parameters:
 	///   - records: The peer's records, read for this call. They are used as in `refresh`.
 	///   - own: This member's current KeyPackage, read through its own key monitors.
+	///   - content: A first message, which the Welcome brings, or `nil` for none. It is sent as by
+	///     `send`.
+	///   - thread: The thread to send `content` in, or `nil` for the default one.
 	///   - pool: Gives the peer grants. Store it no later than the conversation.
-	/// - Throws: `ConversationError`, or an error of the scheme. Then nothing that the records said is
-	///   kept either, not even a change of the peer's identity key, so call `refresh` with them.
+	/// - Returns: What names the first message, or `nil` if there is none.
+	/// - Throws: `ConversationError`, an error of the scheme, or one that says why a receiver would
+	///   ignore `content`. Then nothing that the records said is kept either, not even a change of the
+	///   peer's identity key, so call `refresh` with them.
+	@discardableResult
 	public mutating func startSession(
 		with records: PeerRecords, from own: CurrentKeyPackage,
+		sending content: Content? = nil, in thread: ThreadID? = nil,
 		drawingOn pool: inout GrantPool, by scheme: some SessionScheme<Group>, now: Date
-	) throws {
+	) throws -> MessageRef? {
 		var (next, nextPool) = (self, pool)
 		guard let keyPackage = next.read(records, by: scheme, now: now).keyPackage,
 			own.descriptor.lineageID == sent.lineage
 		else { throw ConversationError.noUsableKeyPackage }
+		// Before the first frame, so that this supply is the only one.
+		let supplies = next.grants.topUp(from: &nextPool, now: now, minimum: 1)
+		let first = try content.map {
+			try next.makeFrame(
+				carrying: $0, in: thread,
+				toSeatOf: keyPackage.descriptor.lineageID, drawingOn: &nextPool,
+				now: now)
+		}
 		let introduction = Introduction(
-			grants: next.grants.topUp(from: &nextPool, now: now, minimum: 1),
-			standingGrant: next.grants.standingGrant)
+			grants: supplies, standingGrant: next.grants.standingGrant,
+			firstFrame: first?.frame)
 		guard let introduction else { throw ConversationError.noGrants }
 		let founded = try scheme.makeSession(
 			from: own, to: keyPackage, readAt: records.readAt, introducing: introduction
@@ -138,10 +153,31 @@ extension Conversation {
 		next.deliveries.append(
 			.welcome(welcome, through: next.grants.heldStandingGrant(from: peerIndex)))
 		(self, pool) = (next, nextPool)
+		return first?.write
+	}
+
+	/// Returns the first message that a pending Welcome brings, to show with the request before the
+	/// user accepts, or `nil` if it brings none.
+	///
+	/// It is also `nil` if `accept` would not accept the Welcome with the same arguments: until then
+	/// nothing tells that the peer wrote it. And it is `nil` if the records are the first news of a
+	/// discontinuous change of the peer's identity key. This changes nothing, so first call `refresh`
+	/// with the records, and show `keyChangeNotice` if it is set.
+	public func firstMessage(
+		of welcome: PendingWelcome, isAdmitted: Bool, with records: PeerRecords,
+		as own: [IdentityDescriptor], by scheme: some SessionScheme<Group>, now: Date
+	) -> Write? {
+		var copy = self
+		let reading = copy.refresh(with: records, by: scheme, now: now)
+		if case .discontinuous = reading { return nil }
+		return copy.accept(
+			welcome, isAdmitted: isAdmitted, with: records, under: reading, as: own,
+			by: scheme, now: now
+		).firstMessage
 	}
 
 	/// Accepts a pending Welcome if everything it depends on holds now. Its session becomes the
-	/// active one.
+	/// active one, and the messages that came with the Welcome or before this call go to `messages`.
 	///
 	/// - Parameters:
 	///   - welcome: One of `welcomes`. Another is not accepted.
@@ -159,52 +195,78 @@ extension Conversation {
 		_ welcome: PendingWelcome, isAdmitted: Bool, with records: PeerRecords,
 		as own: [IdentityDescriptor], by scheme: some SessionScheme<Group>, now: Date
 	) -> Bool {
-		let reading = read(records, by: scheme, now: now).reading
+		let reading = refresh(with: records, by: scheme, now: now)
+		return accept(
+			welcome, isAdmitted: isAdmitted, with: records, under: reading, as: own,
+			by: scheme, now: now
+		).isAccepted
+	}
+
+	/// Does what `accept` says once `refresh` has returned `reading`. Also returns the first
+	/// message, if the Welcome was accepted and brought one.
+	private mutating func accept(
+		_ welcome: PendingWelcome, isAdmitted: Bool, with records: PeerRecords,
+		under reading: KeyRecordReading?, as own: [IdentityDescriptor],
+		by scheme: some SessionScheme<Group>, now: Date
+	) -> (isAccepted: Bool, firstMessage: Write?) {
 		let own = own.filter { $0.lineageID == sent.lineage }
 		guard !own.isEmpty, let index = welcomes.firstIndex(where: { $0.id == welcome.id })
-		else { return false }
+		else { return (false, nil) }
 		let pending = welcomes[index]
 		let decision = welcomeBook.accept(
 			pending.welcome, isAdmitted: isAdmitted || pending.bypassesPolicy,
 			from: pending.records, under: reading,
 			as: own, by: scheme)
 		switch decision {
-		case .held: return false
+		case .held: return (false, nil)
 		case .refused:
 			welcomes.remove(at: index)
-			return false
+			discardUnclaimed(afterWelcomeFrom: pending.route)
+			return (false, nil)
 		case .accepted(let session, let introduction):
 			welcomes.remove(at: index)
 			grants.receive(grants: introduction.grants, from: peerIndex)
 			grants.receive(
 				introducedStandingGrant: introduction.standingGrant, from: peerIndex
 			)
-			add(session, now: now)
+			let pooled = add(session, now: now)
+			let firstMessage = introduction.firstFrame.flatMap {
+				takeFrame($0, in: pooled, now: now)
+			}
 			retryHeld(knowing: records.descriptors, now: now)
-			return true
+			return (true, firstMessage)
 		}
 	}
 
 	/// Adds a session that was just formed, and makes it the active one.
 	///
 	/// - Parameter standingGrant: The one in the introduction, if this member founded the session.
+	@discardableResult
 	private mutating func add(
 		_ session: OneToOneSession<Group>, introducing standingGrant: MailboxKey? = nil,
 		now: Date
-	) {
+	) -> PooledSession<Group> {
 		let pooled = PooledSession(
 			session: session, formedAt: now, lastUsedAt: now,
 			unansweredGrant: standingGrant)
 		sessions.append(pooled)
 		activate(pooled.id, now: now)
+		return pooled
 	}
 
 	/// Disposes of a pending Welcome that the user doesn't want.
+	///
+	/// Unless it came through a standing grant, what the DID mailbox brought and is held goes too. That
+	/// stays if another such Welcome waits or this member is in a session that isn't over: which of
+	/// them a message belongs to can't be told. What comes for this Welcome later is held, and shows
+	/// nothing.
 	public mutating func decline(_ welcome: PendingWelcome) {
 		guard let index = welcomes.firstIndex(where: { $0.id == welcome.id }) else {
 			return
 		}
-		welcomeBook.dispose(of: welcomes.remove(at: index).welcome)
+		let removed = welcomes.remove(at: index)
+		welcomeBook.dispose(of: removed.welcome)
+		discardUnclaimed(afterWelcomeFrom: removed.route)
 	}
 
 	// MARK: This member's lineage
