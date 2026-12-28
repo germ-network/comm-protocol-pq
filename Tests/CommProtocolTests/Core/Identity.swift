@@ -1,3 +1,4 @@
+import Crypto
 import Foundation
 import Testing
 
@@ -43,4 +44,12 @@ struct Identity {
 			fromSignature: try key.signature(under: .succession, over: inputs),
 			toSignature: try successor.key.signature(under: .succession, over: inputs))
 	}
+}
+
+/// Returns a good signature under `label` by the suite-0 key that `seed` determines, made without
+/// `IdentitySigningKey`, which refuses every label but `succession`.
+func suite0Signature(seed: Data, under label: Label, over inputs: [HashInput]) throws -> Data {
+	try Curve25519.Signing.PrivateKey(rawRepresentation: seed).signature(
+		for: Data("comm-protocol/suite0-sign/1".utf8)
+			+ ProtocolSuite.suite0.hash(under: label, over: inputs))
 }
