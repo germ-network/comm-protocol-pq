@@ -10,6 +10,21 @@ private let suite0SignPrefix = Data("comm-protocol/suite0-sign/1".utf8)
 /// Separation context for signatures made with the identity key (spec section 4.1).
 private let mldsaContext = Data("comm-protocol/1".utf8)
 
+/// Thrown when a key is asked to sign under a label its suite does not sign under.
+struct LabelNotAllowedError: Error {}
+
+extension ProtocolSuite {
+	/// Suite 0 signs only for a succession: "suite 0, `sig_from` only" (spec section
+	/// 4.1). A label cannot tell `sig_from` from `sig_to`, so a suite-0 `sig_to` passes
+	/// here. Section 5.2 is what rules out a succession to a suite-0 key.
+	fileprivate func signs(under label: Label) -> Bool {
+		switch self {
+		case .suite0: label == .succession
+		case .suite1: true
+		}
+	}
+}
+
 /// The public half of an identity key, naming its suite and scheme
 public struct IdentityVerifyingKey: Hashable, Sendable {
 	/// The suite whose hash and labels this key's signatures use.
@@ -33,9 +48,12 @@ public struct IdentityVerifyingKey: Hashable, Sendable {
 	}
 
 	/// Returns whether `signature` is this key's signature, under `label`, over `inputs`.
+	///
+	/// It is `false` for a label that the key's suite does not sign under.
 	func isValidSignature(
 		_ signature: Data, under label: Label, over inputs: [HashInput]
 	) -> Bool {
+		guard suite.signs(under: label) else { return false }
 		let hash = suite.hash(under: label, over: inputs)
 		return switch scheme {
 		case .ed25519:
@@ -97,7 +115,10 @@ public struct IdentitySigningKey: Sendable {
 
 	/// Returns a signature under `label` over `inputs`: `Sign(sk, label; inputs)` of spec
 	/// section 4.1.
+	///
+	/// Throws `LabelNotAllowedError` for a label that the key's suite does not sign under.
 	func signature(under label: Label, over inputs: [HashInput]) throws -> Data {
+		guard verifyingKey.suite.signs(under: label) else { throw LabelNotAllowedError() }
 		let hash = verifyingKey.suite.hash(under: label, over: inputs)
 		return switch privateKey {
 		case .ed25519(let key): try key.signature(for: suite0SignPrefix + hash)

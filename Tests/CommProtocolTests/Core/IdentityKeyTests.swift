@@ -144,6 +144,58 @@ struct IdentityKeyTests {
 		#expect(!key.isValidSignature(unprefixed, under: .succession, over: inputs))
 	}
 
+	@Test(
+		"A suite-0 key signs under the succession label and no other",
+		arguments: Label.allCases)
+	func suite0SignsOnlySuccessions(label: Label) throws {
+		let key = try #require(
+			IdentitySigningKey(
+				suite: .suite0, scheme: .ed25519,
+				seed: Data(repeating: 1, count: 32)))
+		let inputs = [HashInput.utf8("from"), .utf8("to")]
+		if label == .succession {
+			#expect(throws: Never.self) {
+				try key.signature(under: label, over: inputs)
+			}
+		} else {
+			#expect(throws: LabelNotAllowedError.self) {
+				try key.signature(under: label, over: inputs)
+			}
+		}
+	}
+
+	@Test(
+		"A suite-0 signature under a label other than succession is rejected, though otherwise valid",
+		arguments: Label.allCases)
+	func suite0VerifiesOnlySuccessions(label: Label) throws {
+		let seed = Data(repeating: 1, count: 32)
+		let privateKey = try Curve25519.Signing.PrivateKey(rawRepresentation: seed)
+		let key = try #require(
+			IdentitySigningKey(suite: .suite0, scheme: .ed25519, seed: seed)
+		).verifyingKey
+		let inputs = [HashInput.utf8("from"), .utf8("to")]
+		let message =
+			Data("comm-protocol/suite0-sign/1".utf8)
+			+ ProtocolSuite.suite0.hash(under: label, over: inputs)
+
+		let signature = try privateKey.signature(for: message)
+		#expect(privateKey.publicKey.isStrictlyValidSignature(signature, for: message))
+		#expect(
+			key.isValidSignature(signature, under: label, over: inputs)
+				== (label == .succession))
+	}
+
+	@Test("A suite-1 key signs and verifies under every label", arguments: Label.allCases)
+	func suite1SignsUnderEveryLabel(label: Label) throws {
+		let key = try #require(
+			IdentitySigningKey(
+				suite: .suite1, scheme: .mldsa65,
+				seed: Data(repeating: 1, count: 32)))
+		let inputs = [HashInput.utf8("from"), .utf8("to")]
+		let signature = try key.signature(under: label, over: inputs)
+		#expect(key.verifyingKey.isValidSignature(signature, under: label, over: inputs))
+	}
+
 	@Test("A small-order suite-0 key is well formed but verifies nothing")
 	func rejectsSmallOrderSuite0Key() throws {
 		// This key is the identity point, so its signature satisfies the equation for
